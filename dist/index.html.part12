@@ -1,0 +1,21 @@
+lePitchDeg:(()=>{const d=muzzle.getWorldPosition(V3()).sub(buttNode.getWorldPosition(V3())).normalize();
+     return +THREE.MathUtils.radToDeg(Math.asin(THREE.MathUtils.clamp(d.y,-1,1))).toFixed(1)})(),
+   reloadT:+reloadT.toFixed(2),
+   leftHandRel:(()=>{const d=bone('LeftHand').getWorldPosition(V3()).sub(hipsWorld);
+     return {fwd:+d.dot(fwd).toFixed(2),right:+d.dot(right).toFixed(2),y:+d.y.toFixed(2)}})(),
+   leftElbowRel:(()=>{const d=bone('LeftForeArm').getWorldPosition(V3()).sub(hipsWorld);
+     return {fwd:+d.dot(fwd).toFixed(2),right:+d.dot(right).toFixed(2),y:+d.y.toFixed(2)}})(),
+   leftShoulderRel:(()=>{const d=bone('LeftArm').getWorldPosition(V3()).sub(hipsWorld);
+     return {fwd:+d.dot(fwd).toFixed(2),right:+d.dot(right).toFixed(2),y:+d.y.toFixed(2)}})(),
+   pouchRel:(()=>{const d=pouchWorld.clone().sub(hipsWorld);
+     return {fwd:+d.dot(fwd).toFixed(2),right:+d.dot(right).toFixed(2),y:+d.y.toFixed(2)}})(),
+   leftTargetErr:+bone('LeftHand').getWorldPosition(V3()).distanceTo(targetWorld).toFixed(3),
+   muzzle:muzzle.getWorldPosition(V3()).toArray(),
+   dbg:Object.fromEntries(Object.entries(window.__layers).filter(([k,v])=>v.w>0.03).map(([k,v])=>[k,{t:+v.action.time.toFixed(2),w:v.action.weight,ew:v.action.getEffectiveWeight(),tracks:v.clip.tracks.length}])),
+   legQ:bone('LeftLeg').quaternion.toArray().map(v=>+v.toFixed(3))};
+ if(params.get('audit'))document.body.dataset.audit=JSON.stringify(window.__audit);
+ renderer.render(scene,camera);
+}
+animate();
+addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight)});
+</script></body></html>
