@@ -1,0 +1,10 @@
+# Binary working files stay local; index.html is self-contained.
+*.blend
+*.blend1
+*.glb
+*.apk
+plates/
+__pycache__/
+*.pyc
+.DS_Store
+Thumbs.db

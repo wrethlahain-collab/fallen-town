@@ -1,0 +1,122 @@
+{
+ "ClipIdle": {
+  "frames": 76,
+  "duration": 2.5,
+  "knee_max": 27.2,
+  "knee_min": 14.1,
+  "foot_p10": 0.0069,
+  "ground_offset": -0.0019
+ },
+ "ClipWalk": {
+  "frames": 41,
+  "duration": 1.333,
+  "knee_max": 88.0,
+  "knee_min": 9.2,
+  "foot_p10": -0.0026,
+  "ground_offset": 0.0076
+ },
+ "ClipJog": {
+  "frames": 29,
+  "duration": 0.933,
+  "knee_max": 129.4,
+  "knee_min": 0.3,
+  "foot_p10": 0.0102,
+  "ground_offset": -0.0052
+ },
+ "ClipSprint": {
+  "frames": 21,
+  "duration": 0.667,
+  "knee_max": 130.3,
+  "knee_min": 0.3,
+  "foot_p10": 0.017,
+  "ground_offset": -0.012
+ },
+ "ClipCrouchIdle": {
+  "frames": 89,
+  "duration": 2.933,
+  "knee_max": 133.1,
+  "knee_min": 93.0,
+  "foot_p10": 0.0175,
+  "ground_offset": -0.0125
+ },
+ "ClipCrouchWalk": {
+  "frames": 61,
+  "duration": 2.0,
+  "knee_max": 133.8,
+  "knee_min": 88.2,
+  "foot_p10": 0.008,
+  "ground_offset": -0.003
+ },
+ "ClipPistolIdle": {
+  "frames": 51,
+  "duration": 1.667,
+  "knee_max": 15.0,
+  "knee_min": 14.3,
+  "foot_p10": 0.0035,
+  "ground_offset": 0.0
+ },
+ "ClipAim": {
+  "frames": 6,
+  "duration": 0.167,
+  "knee_max": 15.0,
+  "knee_min": 14.3,
+  "foot_p10": 0.0035,
+  "ground_offset": 0.0
+ },
+ "ClipShoot": {
+  "frames": 20,
+  "duration": 0.633,
+  "knee_max": 15.0,
+  "knee_min": 14.3,
+  "foot_p10": 0.0035,
+  "ground_offset": 0.0
+ },
+ "ClipReload": {
+  "frames": 51,
+  "duration": 1.667,
+  "knee_max": 15.0,
+  "knee_min": 14.3,
+  "foot_p10": 0.0035,
+  "ground_offset": 0.0
+ },
+ "ClipMelee": {
+  "frames": 15,
+  "duration": 0.467,
+  "knee_max": 117.5,
+  "knee_min": 43.2,
+  "foot_p10": 0.0056,
+  "ground_offset": -0.0006
+ },
+ "ClipCross": {
+  "frames": 31,
+  "duration": 1.0,
+  "knee_max": 15.0,
+  "knee_min": 14.3,
+  "foot_p10": 0.0035,
+  "ground_offset": 0.0
+ },
+ "ClipStrafeL": {
+  "frames": 73,
+  "duration": 2.4,
+  "knee_max": 47.1,
+  "knee_min": 14.6,
+  "foot_p10": 0.0066,
+  "ground_offset": -0.0016
+ },
+ "ClipStrafeR": {
+  "frames": 89,
+  "duration": 2.933,
+  "knee_max": 58.6,
+  "knee_min": 10.7,
+  "foot_p10": 0.0018,
+  "ground_offset": 0.0032
+ },
+ "ClipBackWalk": {
+  "frames": 32,
+  "duration": 1.033,
+  "knee_max": 57.8,
+  "knee_min": 12.5,
+  "foot_p10": -0.0029,
+  "ground_offset": 0.0079
+ }
+}

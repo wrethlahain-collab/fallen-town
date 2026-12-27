@@ -1,0 +1,898 @@
+<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Player — Motion Director</title>
+<style>html,body{margin:0;height:100%;overflow:hidden;background:#2a2622;font-family:system-ui;color:#eef;touch-action:none;-webkit-user-select:none;user-select:none}
+#hud{position:fixed;left:10px;top:10px;background:rgba(12,12,10,.66);padding:9px 12px;border-radius:12px;font-size:12.5px;line-height:1.4;max-width:320px;pointer-events:none}
+#hud b{font-size:15px;letter-spacing:.04em}.btns{position:fixed;left:10px;bottom:66px;display:flex;gap:5px;flex-wrap:wrap;max-width:44vw;opacity:.85}
+button{background:rgba(46,52,44,.85);color:#fff;border:1px solid #7d8a72;border-radius:9px;padding:6px 8px;cursor:pointer;font-size:12px}
+#cross{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);font-size:18px;text-shadow:0 0 4px #000;pointer-events:none;color:#fff}
+#loading{position:fixed;inset:0;background:#211d19;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;z-index:50;text-align:center;padding:20px}
+#loading b{font-size:30px;letter-spacing:.1em}#loading span{opacity:.75;font-size:14px}
+#aimHint{position:fixed;left:50%;bottom:74px;transform:translateX(-50%);background:rgba(12,12,10,.72);padding:7px 16px;border-radius:999px;font-size:13px;font-weight:700;pointer-events:none;white-space:nowrap}
+body.touch #aimHint{display:none}
+#state{color:#cfe6a8;font-weight:700}
+#lifeWrap{position:fixed;left:14px;bottom:16px;width:min(300px,42vw);pointer-events:none}
+#lifeLabel{font-size:12px;font-weight:800;letter-spacing:.12em;text-shadow:0 1px 3px #000;margin-bottom:4px}
+#lifeBar{height:16px;background:rgba(0,0,0,.55);border:1px solid rgba(255,255,255,.55);border-radius:8px;overflow:hidden}
+#lifeFill{height:100%;width:100%;background:linear-gradient(90deg,#7fc24a,#b7e39a);transition:width .18s}
+#ammo{position:fixed;right:16px;bottom:14px;text-align:right;pointer-events:none;text-shadow:0 2px 5px #000}
+#ammo b{font-size:34px}#ammo span{font-size:16px;opacity:.85}#ammo small{display:block;font-size:11px;letter-spacing:.14em;opacity:.8}
+#wave{position:fixed;left:50%;top:12px;transform:translateX(-50%);background:rgba(12,12,10,.6);padding:6px 14px;border-radius:999px;font-weight:800;letter-spacing:.08em;font-size:13px;pointer-events:none;white-space:nowrap}
+#hitmark{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%) rotate(45deg);font-size:22px;color:#ffd76a;opacity:0;pointer-events:none;text-shadow:0 0 6px #000}
+#dmg{position:fixed;inset:0;background:radial-gradient(transparent 45%,rgba(180,20,10,.55));opacity:0;pointer-events:none;transition:opacity .12s}
+#banner{position:fixed;left:50%;top:34%;transform:translate(-50%,-50%);font-size:min(44px,9vw);font-weight:900;letter-spacing:.06em;text-shadow:0 3px 14px #000;opacity:0;pointer-events:none;text-align:center;transition:opacity .3s}
+#touch{display:none}
+body.touch #touch{display:block}body.touch .btns{display:none}body.touch #hud{max-width:52vw;font-size:11px}
+body.touch #lifeWrap{bottom:118px;width:34vw}body.touch #ammo{bottom:118px}
+#stick{position:fixed;left:22px;bottom:22px;width:118px;height:118px;border-radius:50%;background:rgba(255,255,255,.10);border:1.5px solid rgba(255,255,255,.4)}
+#knob{position:absolute;left:50%;top:50%;width:52px;height:52px;border-radius:50%;background:rgba(255,255,255,.35);transform:translate(-50%,-50%)}
+.tbtn{position:fixed;width:62px;height:62px;border-radius:50%;background:rgba(20,22,18,.55);border:1.5px solid rgba(255,255,255,.5);color:#fff;font-weight:800;font-size:11px}
+.tbtn.on{background:rgba(190,60,40,.75)}
+#tFire{right:24px;bottom:96px;width:84px;height:84px;font-size:14px}
+#tAds{right:122px;bottom:150px}#tCrouch{right:118px;bottom:34px}
+#tReload{right:34px;bottom:196px;width:52px;height:52px}#tMelee{right:196px;bottom:70px;width:52px;height:52px}
+#tRun{left:154px;bottom:34px;width:52px;height:52px}</style>
+<script type="importmap">__IMPORTMAP__</script></head><body>
+<div id="hud"><b>FALLEN TOWN</b> <span style="opacity:.7">⟳ Director</span><br><span id="state">idle</span><br>
+WASD · Shift run · mouse aim · RMB ADS · LMB fire<br>C crouch (shoot while crouched) · V melee · R reload · Esc release mouse<br><span style="opacity:.75">Gamepad: sticks · LT/RT aim/fire · B crouch · X reload · RB melee</span></div>
+<div id="loading"><b>FALLEN TOWN</b><span id="loadMsg">loading Director body…</span></div>
+<div id="aimHint">🖱 Click to capture mouse</div>
+<div id="wave">WAVE 1</div>
+<div id="lifeWrap"><div id="lifeLabel">LIFE <span id="lifeNum">100</span></div><div id="lifeBar"><div id="lifeFill"></div></div></div>
+<div id="ammo"><small>AMMO</small><b id="mag">30</b> <span>/ <span id="reserve">120</span></span></div>
+<div id="cross">+</div><div id="hitmark">+</div><div id="dmg"></div><div id="banner"></div>
+<div id="touch"><div id="stick"><div id="knob"></div></div>
+<button class="tbtn" id="tFire">FIRE</button><button class="tbtn" id="tAds">ADS</button>
+<button class="tbtn" id="tCrouch">CROUCH</button><button class="tbtn" id="tReload">RLD</button>
+<button class="tbtn" id="tMelee">MELEE</button><button class="tbtn" id="tRun">RUN</button></div>
+<div class="btns">
+<button data-a="idle">Idle</button><button data-a="walk">Walk</button><button data-a="run">Run</button>
+<button data-a="strafe">Strafe</button><button data-a="turn">Turn</button><button data-a="ads">ADS</button>
+<button data-a="fire">Fire</button><button data-a="crouch">Crouch</button><button data-a="melee">Melee</button>
+<button data-a="reload">Reload</button></div>
+<script type="module">
+import * as THREE from 'three';
+import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
+const loadMsg=document.getElementById('loadMsg');
+addEventListener('error',e=>{const msg='error: '+(e.message||'unknown')+' — tell Iggy';
+ if(loadMsg&&!window.__ready)loadMsg.textContent='load '+msg;
+ const st=document.getElementById('state');if(st&&window.__ready)st.textContent=msg;});
+const B64="__GLB_B64__";
+const bytes=Uint8Array.from(atob(B64),c=>c.charCodeAt(0));
+const renderer=new THREE.WebGLRenderer({antialias:true,powerPreference:'high-performance'});
+renderer.setPixelRatio(Math.min(devicePixelRatio,1.25));renderer.setSize(innerWidth,innerHeight);
+renderer.shadowMap.enabled=false;renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.05;renderer.outputColorSpace=THREE.SRGBColorSpace;document.body.appendChild(renderer.domElement);
+const scene=new THREE.Scene();scene.background=new THREE.Color(0x7d7468);scene.fog=new THREE.Fog(0x7d7468,16,52);
+const camera=new THREE.PerspectiveCamera(55,innerWidth/innerHeight,.05,100);
+const SPAWN={x:0,y:0,z:-9};
+function frameSpawnCamera(){ // OTS behind spawn, down the street (+Z), above ground
+ camera.position.set(SPAWN.x-.84,2.0,SPAWN.z-3.4);
+ camera.lookAt(SPAWN.x-.2,1.05,SPAWN.z+6);}
+frameSpawnCamera();
+scene.add(new THREE.HemisphereLight(0xcfd8e6,0x4a4038,1.05));
+const sun=new THREE.DirectionalLight(0xffd9b0,1.9);sun.position.set(-6,9,2);scene.add(sun);
+// ===== FALLEN TOWN — first level =====
+const colliders=[]; // {x0,x1,z0,z1,h}
+const pickups=[];const enemies=[];
+let pendingSpawns=0,killTestDone=false;const spawnQueue=[];let spawnTimer=0;
+let hp=100,mag=30,reserve=120,kills=0,wave=0,deadT=-1,bannerT=0,hitmarkT=0,meleeHitDone=true,effFire=false;
+let touchMove={x:0,z:0},touchFire=false,touchAds=false,touchCrouch=false,touchRun=false;
+let padMove={x:0,z:0},padFire=false,padAds=false,padCrouch=false,padRun=false,padPrev=[],padName='';
+const MAT=(c,r=.95)=>new THREE.MeshStandardMaterial({color:c,roughness:r});
+function box(w,h,d,c,x,y,z,ry=0,parent=scene){const m=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),MAT(c));
+ m.position.set(x,y,z);m.rotation.y=ry;parent.add(m);return m}
+function collide(pos,rad){for(const c of colliders){
+ const nx=Math.max(c.x0,Math.min(c.x1,pos.x)),nz=Math.max(c.z0,Math.min(c.z1,pos.z));
+ let dx=pos.x-nx,dz=pos.z-nz;const d2=dx*dx+dz*dz;
+ if(d2<rad*rad){if(d2<1e-6){pos.x=c.x0-rad;continue}const d=Math.sqrt(d2);
+  pos.x=nx+dx/d*rad;pos.z=nz+dz/d*rad;}}
+ pos.x=THREE.MathUtils.clamp(pos.x,-7.4,7.4);pos.z=THREE.MathUtils.clamp(pos.z,-13.5,28.5);}
+// street + sidewalks + dashes
+const street=new THREE.Mesh(new THREE.PlaneGeometry(46,78),MAT(0x3d3f42,1));
+street.rotation.x=-Math.PI/2;street.position.set(0,0,7);scene.add(street);
+for(const sx of[-1,1]){box(3.4,.14,78,0x6a675f,sx*6.6,.07,7);
+ box(.18,.16,78,0x8a8578,sx*4.95,.08,7);}
+for(let z=-14;z<30;z+=3)box(.22,.02,1.5,0xb8a86a,0,.012,z);
+// buildings both sides, shopfronts facing the street
+const signs=['DINER','MOTEL','SHOP','BAR','GARAGE','PHARMACY','HOTEL','CAFE'];
+const bcols=[0x7a5c4c,0x6e6258,0x81685a,0x5f6a66,0x74604e,0x685a52];
+function signTex(txt,bg){const cv=document.createElement('canvas');cv.width=256;cv.height=64;
+ const g=cv.getContext('2d');g.fillStyle=bg;g.fillRect(0,0,256,64);
+ g.fillStyle='#e8dcc0';g.font='900 40px system-ui';g.textAlign='center';g.textBaseline='middle';
+ g.fillText(txt,128,34);const t=new THREE.CanvasTexture(cv);t.colorSpace=THREE.SRGBColorSpace;return t}
+let signI=0;
+for(const sx of[-1,1])for(let i=0;i<7;i++){
+ const z=-13+i*7.4+(sx>0?3.4:0),h=6+((i*37+(sx>0?3:0))%5),dep=7.2;
+ const bx=sx*(8+dep/2);
+ box(dep,h,7,bcols[(i+(sx>0?2:0))%bcols.length],bx,h/2,z);
+ box(dep+.5,.35,7.5,0x4c443c,bx,h+.17,z); // parapet
+ colliders.push({x0:Math.min(sx*8,bx+dep/2),x1:Math.max(sx*8,bx+dep/2),z0:z-3.5,z1:z+3.5,h});
+ const faceX=sx*7.97,ry=sx<0?Math.PI/2:-Math.PI/2;
+ // shopfront: dark glass + awning + sign
+ const glass=new THREE.Mesh(new THREE.PlaneGeometry(5.4,2.4),
+   new THREE.MeshStandardMaterial({color:0x1c2426,roughness:.25,metalness:.35}));
+ glass.position.set(faceX,1.35,z);glass.rotation.y=ry;scene.add(glass);
+ const awn=box(.9,.08,5.8,[0x8a4438,0x3f5a52,0x74552e][i%3],sx*7.55,2.72,z);
+ awn.rotation.z=sx*.28;
+ const sign=new THREE.Mesh(new THREE.PlaneGeometry(4.6,1.05),
+   new THREE.MeshBasicMaterial({map:signTex(signs[signI++%signs.length],'#2e2a26')}));
+ sign.position.set(faceX,3.45,z);sign.rotation.y=ry;scene.add(sign);
+ // windows above, a few still lit
+ for(let f=0;f<Math.floor((h-4)/1.9);f++)for(let wI=-1;wI<=1;wI++){
+  const lit=((i*7+f*3+wI+9)%6===0);
+  const win=new THREE.Mesh(new THREE.PlaneGeometry(1.05,1.35),
+   lit?new THREE.MeshBasicMaterial({color:0xffc478}):MAT(0x222a2e,.35));
+  win.position.set(faceX,4.6+f*1.9,z+wI*2.1);win.rotation.y=ry;scene.add(win);}
+ // door
+ const door=new THREE.Mesh(new THREE.PlaneGeometry(1.05,2.3),MAT(0x3a2f26));
+ door.position.set(sx*7.96,1.15,z+2.9);door.rotation.y=ry;scene.add(door);}
+// wrecked cars
+function car(x,z,ry,c){const g=new THREE.Group();g.position.set(x,0,z);g.rotation.y=ry;scene.add(g);
+ box(1.8,.55,4.2,c,0,.55,0,0,g);box(1.65,.5,2.1,0x20262a,0,1.05,-.15,0,g);
+ box(1.84,.18,4.24,0x2c2c2c,0,.3,0,0,g);
+ for(const[wx,wz]of[[-.85,1.35],[.85,1.35],[-.85,-1.35],[.85,-1.35]]){
+  const w=new THREE.Mesh(new THREE.CylinderGeometry(.34,.34,.24,12),MAT(0x181818));
+  w.rotation.z=Math.PI/2;w.position.set(wx,.34,wz);g.add(w);}
+ const cs=Math.cos(ry),sn=Math.sin(ry);
+ colliders.push({x0:x-1.15,x1:x+1.15,z0:z-2.25,z1:z+2.25,h:1.35});return g}
+car(-3.4,3,.16,0x6e3a32);car(3.6,11,-.1,0x44586a);car(-2.8,19,.5,0x5c5c50);car(3.2,25,-.35,0x74604a);
+// barriers, rubble, lamps, end barricade
+for(const[bx,bz,bry]of[[-4.6,-3,.2],[4.7,6.5,-.15],[-4.7,14.5,.1],[4.6,21,.25]]){
+ box(2.2,.95,.35,0x9a5a34,bx,.48,bz,bry);box(2.24,.22,.38,0xd8d2c4,bx,.78,bz,bry);
+ colliders.push({x0:bx-1.15,x1:bx+1.15,z0:bz-.35,z1:bz+.35,h:1});}
+for(let i=0;i<26;i++){const rx=((i*53)%13)-6.5,rz=-12+((i*37)%40);
+ if(Math.abs(rx)<1.2)continue;
+ const r=box(.3+((i*7)%5)*.14,.22+((i*11)%4)*.12,.3+((i*5)%5)*.13,0x6a6258,rx,.14,rz,i*1.3);
+ r.rotation.z=(i%5)*.12;}
+for(const[lx,lz]of[[-5.6,-6],[5.6,2],[-5.6,10],[5.6,18],[-5.6,26]]){
+ const pole=new THREE.Mesh(new THREE.CylinderGeometry(.06,.08,4.4,8),MAT(0x33383c,.6));
+ pole.position.set(lx,2.2,lz);scene.add(pole);
+ const bulb=new THREE.Mesh(new THREE.SphereGeometry(.16,10,8),
+  new THREE.MeshBasicMaterial({color:0xffd9a0}));bulb.position.set(lx,4.45,lz);scene.add(bulb);
+ colliders.push({x0:lx-.18,x1:lx+.18,z0:lz-.18,z1:lz+.18,h:4.4});}
+for(let i=0;i<6;i++)box(2.6,1.1+i%2*.5,.8,0x5e564c,-6.5+i*2.6,.7,29.6,(i%3-1)*.2);
+for(let i=0;i<6;i++)box(2.6,1.2+(i+1)%2*.5,.8,0x5e564c,-6.5+i*2.6,.75,-14.6,(i%3-1)*.2);
+const targets=[]; // legacy range targets retired
+
+let model,bones={},base={},rifle,magGroup,muzzle,gripNode,handguardNode,buttNode;
+let leftWristLocal,magLocal,baseLeftHandWorldQ,ready=false;
+const root=new THREE.Group();root.position.set(SPAWN.x,SPAWN.y,SPAWN.z);scene.add(root);
+const V3=(x=0,y=0,z=0)=>new THREE.Vector3(x,y,z);
+function bone(suffix){for(const k in bones)if(k.endsWith(suffix))return bones[k];return null}
+new GLTFLoader().parse(bytes.buffer,'',g=>{
+ model=g.scene;model.scale.setScalar(1.75);root.add(model);
+ if(g.animations&&g.animations.length){const mx=new THREE.AnimationMixer(model);
+  const act=mx.clipAction(g.animations[0]);act.play();mx.setTime(Math.max(0.001,g.animations[0].duration/2));}
+ root.updateMatrixWorld(true);
+ model.traverse(o=>{if(o.isBone){bones[o.name]=o;base[o.name]={p:o.position.clone(),q:o.quaternion.clone()}}
+   if(o.isMesh&&o.name==='Plane')o.visible=false;
+   if(o.isMesh){o.material=o.material.clone();
+     if(o.material.name&&o.material.name.startsWith('tripo_mat')){
+       const tx=new THREE.TextureLoader().load('__TEX_PLAYER__');tx.colorSpace=THREE.SRGBColorSpace;tx.flipY=false;
+       o.material.map=tx;o.material.metalnessMap=null;o.material.roughnessMap=null;
+       o.material.roughness=.82;o.material.metalness=0;o.material.color.set(0xffffff);window.__texPlayer=true;window.__playerTex=tx;}
+     if(o.material.name==='gun_polymer'){
+       const tx=new THREE.TextureLoader().load('__TEX_POLYMER__');tx.colorSpace=THREE.SRGBColorSpace;tx.flipY=false;
+       o.material.map=tx;window.__texPolymer=true;}
+     if('roughness'in o.material&&o.material.name&&o.material.name.startsWith('tripo'))o.material.roughness=.82;
+     o.material.needsUpdate=true;}});
+ root.updateMatrixWorld(true);
+ // group rifle parts, parent to right hand (approved plate5 grip preserved by attach)
+ rifle=new THREE.Group();scene.add(rifle);
+ const parts=[];model.traverse(o=>{if(o.name.startsWith('m4_'))parts.push(o)});
+ parts.forEach(o=>rifle.attach(o));
+ magGroup=new THREE.Group();rifle.add(magGroup);
+ parts.filter(o=>o.name.startsWith('m4_mag')).forEach(o=>magGroup.attach(o));
+ gripNode=parts.find(o=>o.name==='m4_grip');handguardNode=parts.find(o=>o.name==='m4_handguard');
+ buttNode=parts.find(o=>o.name==='m4_buttplate');
+ muzzle=parts.find(o=>o.name==='m4_muzzle_face');
+ const lw=bone('LeftHand').getWorldPosition(V3());
+ leftWristLocal=rifle.worldToLocal(lw.clone());
+ // magGroup origin is identity (parts attached into it), so its world
+ // position is NOT the magazine — that sent the reload hand behind him.
+ // Use the magazine geometry's actual centre, a touch below centre.
+ const magCentre=new THREE.Box3().setFromObject(magGroup).getCenter(V3());magCentre.y-=.05;
+ magLocal=rifle.worldToLocal(magCentre);
+ baseLeftHandWorldQ=bone('LeftHand').getWorldQuaternion(new THREE.Quaternion());
+ bone('RightHand').attach(rifle);
+
+ // Director clip layers: real clip data retargeted to this rig (bake_clips.py).
+ // Lower body and torso are separate actions so locomotion continues under
+ // aim/shoot/reload/melee torso clips. Arms/hands/fingers are NOT in
+ // locomotion tracks: approved plate5 grip stays, left arm IKs to handguard.
+ const clipMap={}; (g.animations||[]).forEach(c=>clipMap[c.name]=c);
+ const LOWER_BONES=['Hips','LeftUpLeg','LeftLeg','LeftFoot','LeftToeBase','RightUpLeg','RightLeg','RightFoot','RightToeBase'];
+ const TORSO_BONES=['Spine','Spine1','Spine2','Neck','Head','LeftShoulder','RightShoulder'];
+ // Action clips drive torso only: pistol aim/shoot/reload/melee arm tracks
+ // dragged the rifle out of the approved two-hand grip (ADS held strangely,
+ // melee read as a one-armed swing). Arms stay in the plate5 grip; the
+ // Director overlays below move the whole rifle for hip/ADS/melee.
+ const ACTION_BONES=TORSO_BONES;
+ function splitClip(clip,boneNames,suffix){
+   if(!clip)return null;
+   const tracks=clip.tracks.filter(t=>boneNames.some(b=>t.name.includes(b)));
+   return new THREE.AnimationClip(clip.name+suffix,clip.duration,tracks);
+ }
+ window.__mixer=new THREE.AnimationMixer(model);
+ window.__layers={};
+ function addLayer(key,clipName,boneNames,suffix){
+   const c=splitClip(clipMap[clipName],boneNames,suffix); if(!c)return;
+   const a=window.__mixer.clipAction(c); a.play(); a.setEffectiveWeight(0); a.paused=true;
+   window.__layers[key]={action:a,clip:c,w:0,target:0};
+ }
+ const LOCO=[['idle','ClipIdle'],['walk','ClipWalk'],['jog','ClipJog'],['sprint','ClipSprint'],
+   ['crouchIdle','ClipCrouchIdle'],['crouchWalk','ClipCrouchWalk'],
+   ['back','ClipBackWalk']];
+ LOCO.forEach(([k,c])=>{addLayer('L_'+k,c,LOWER_BONES,'_lower');addLayer('T_'+k,c,TORSO_BONES,'_torso');});
+ addLayer('T_shoot','ClipShoot',ACTION_BONES,'_torso');
+ addLayer('T_reload','ClipReload',ACTION_BONES,'_torso');
+ addLayer('T_melee','ClipMelee',ACTION_BONES,'_torso');
+ addLayer('T_pistolIdle','ClipPistolIdle',TORSO_BONES,'_torso');
+ window.__clipNames=Object.keys(clipMap);
+ ready=true;window.__ready=true;root.position.set(SPAWN.x,SPAWN.y,SPAWN.z);
+ yaw=0;camYaw=Math.PI;camPitch=.18;frameSpawnCamera();
+ spawnWave(1);showBanner('FALLEN TOWN');renderer.render(scene,camera);
+ const ld=document.getElementById('loading');if(ld)ld.style.display='none';
+},e=>{document.getElementById('state').textContent='load error '+e;
+ if(loadMsg)loadMsg.textContent='model load error — tell Iggy';});
+
+// Director state
+const keys={};let demo=null,demoT=0,phase=0,yaw=0,camYaw=Math.PI,camPitch=.18,ads=0,crouch=0,recoil=0,reloadT=-1,meleeT=-1,fireHeld=false,adsHeld=false,shots=0;
+let vel=V3(),speedSm=0,strafeSm=0,turnSm=0,lastYaw=0,shootT=-1,backPhase=0,lowerYawSm=0;
+addEventListener('keydown',e=>{keys[e.code]=true;demo=null;
+ if(e.code==='KeyR')startReload(); if(e.code==='KeyV'||e.code==='KeyF')startMelee();
+ if(['Space','ControlLeft'].includes(e.code))e.preventDefault();});
+addEventListener('keyup',e=>keys[e.code]=false);
+// ===== mouse capture + true mouse aim =====
+// Click captures the pointer (Esc releases). Aim is relative mouse
+// movement driving camYaw/camPitch; the shot ray leaves the crosshair
+// centre. If pointer lock is blocked (sandboxed panel iframe without
+// allow-pointer-lock), fall back to relative mouse-move aim + drag look
+// so aiming still works there.
+let drag=null,mouseLocked=false,lockFailed=false,captureTried=false,aimMode='click';
+const aimHint=document.getElementById('aimHint');
+function setAimHint(){if(!aimHint)return;
+ aimHint.style.display=mouseLocked?'none':'block';
+ aimHint.textContent=lockFailed?'🖱 Mouse aim (capture blocked here) — drag also works':
+  '🖱 Click to capture mouse';}
+function aimBy(dx,dy){window.__aimEvents=(window.__aimEvents||0)+1;const s=.0023*(1-ads*.45); // ADS = finer aim
+ camYaw-=dx*s;camPitch=THREE.MathUtils.clamp(camPitch+dy*s*.85,-.38,.72);demo=null;}
+document.addEventListener('pointerlockchange',()=>{
+ mouseLocked=document.pointerLockElement===renderer.domElement;
+ aimMode=mouseLocked?'locked':(lockFailed?'move':'click');setAimHint();});
+document.addEventListener('pointerlockerror',()=>{
+ lockFailed=true;aimMode='move';setAimHint();});
+renderer.domElement.addEventListener('pointerdown',e=>{
+ if(e.pointerType==='touch'){drag={x:e.clientX,y:e.clientY,moved:99};return} // touch: drag = look, FIRE button shoots
+ if(!mouseLocked&&!lockFailed&&e.button===0){
+   // first click captures; it does not fire. Relative aim works
+   // immediately too, in case capture is blocked/pending.
+   captureTried=true;
+   try{const p=renderer.domElement.requestPointerLock({unadjustedMovement:true});
+     if(p&&p.catch)p.catch(()=>{try{renderer.domElement.requestPointerLock()}catch(_){lockFailed=true;aimMode='move';setAimHint();}});
+   }catch(_){try{renderer.domElement.requestPointerLock()}
+     catch(__){lockFailed=true;aimMode='move';setAimHint();}}
+   return;}
+ if(e.button===0){fireHeld=true;drag={x:e.clientX,y:e.clientY,moved:0}}
+ if(e.button===2)adsHeld=true;});
+addEventListener('pointerup',e=>{if(e.button===0){fireHeld=false;drag=null}if(e.button===2)adsHeld=false;});
+addEventListener('pointermove',e=>{
+ if(mouseLocked){aimBy(e.movementX||0,e.movementY||0);return}
+ if(e.pointerType==='mouse'&&(lockFailed||captureTried)&&!drag&&e.target===renderer.domElement){
+   aimBy(e.movementX||0,e.movementY||0);return} // panel fallback: true relative aim, no capture
+ if(drag){const dx=e.clientX-drag.x,dy=e.clientY-drag.y;drag.moved+=Math.abs(dx)+Math.abs(dy);
+  if(drag.moved>6){aimBy(dx*2.2,dy*2.2);drag.x=e.clientX;drag.y=e.clientY;}}});
+addEventListener('contextmenu',e=>e.preventDefault());
+setAimHint();
+document.querySelectorAll('button').forEach(b=>b.onclick=()=>{demo=b.dataset.a;demoT=0;
+ if(demo==='fire')fireHeld=true;else fireHeld=false;
+ if(demo==='reload')startReload();if(demo==='melee')startMelee();});
+function startReload(){if(reloadT<0&&meleeT<0&&mag<30&&reserve>0)reloadT=0}
+function startMelee(){if(meleeT<0&&reloadT<0){meleeT=0;meleeHitDone=false}}
+const params=new URLSearchParams(location.search);
+const STILL=params.has('still');
+if(params.get('demo')){demo=params.get('demo');if(demo==='fire')fireHeld=true;if(demo==='reload')reloadT=.45;if(demo==='melee')meleeT=.45;
+ // deterministic plate preset: full speed/phase immediately
+ phase=parseFloat(params.get('phase')||'.32');backPhase=phase;
+ speedSm={walk:2,run:4.6,left:2,right:2,back:1.3,strafe:2,crouch:1.1}[demo]||0;
+ strafeSm=(demo==='left'?-1:demo==='right'?1:0);
+ if(demo==='left')lowerYawSm=-68; if(demo==='right')lowerYawSm=68;
+ if(demo==='ads'||demo==='fire')ads=.95; if(demo==='crouch'||demo==='crouchfire')crouch=.95;
+ if(demo==='crouchfire'){ads=.95;fireHeld=true;shootT=.3;}
+ if(params.get('meleeT'))meleeT=parseFloat(params.get('meleeT'));
+ if(params.get('reloadT'))reloadT=parseFloat(params.get('reloadT'));
+ if(params.get('ads'))ads=parseFloat(params.get('ads'));
+ if(params.get('camYaw'))camYaw=parseFloat(params.get('camYaw'));}
+
+const flash=new THREE.Mesh(new THREE.SphereGeometry(.09,8,6),new THREE.MeshBasicMaterial({color:0xffc45e,transparent:true,opacity:0}));
+scene.add(flash);const flashLight=new THREE.PointLight(0xffb050,0,6);scene.add(flashLight);
+const tracers=[];
+let AC=null;
+function sfx(kind){try{AC=AC||new(window.AudioContext||window.webkitAudioContext)();
+ if(AC.state==='suspended')AC.resume();const t=AC.currentTime;
+ if(kind==='shot'){const len=AC.sampleRate*.09,buf=AC.createBuffer(1,len,AC.sampleRate),
+   d=buf.getChannelData(0);for(let i=0;i<len;i++)d[i]=(Math.random()*2-1)*(1-i/len);
+  const src=AC.createBufferSource();src.buffer=buf;
+  const f=AC.createBiquadFilter();f.type='lowpass';f.frequency.value=2400;
+  const g=AC.createGain();g.gain.setValueAtTime(.32,t);g.gain.exponentialRampToValueAtTime(.01,t+.1);
+  src.connect(f).connect(g).connect(AC.destination);src.start();}
+ else{const o=AC.createOscillator(),g=AC.createGain();
+  o.frequency.value=kind==='hit'?880:kind==='hurt'?110:kind==='pick'?660:440;
+  g.gain.setValueAtTime(.12,t);g.gain.exponentialRampToValueAtTime(.01,t+.14);
+  o.connect(g).connect(AC.destination);o.start();o.stop(t+.15);}}catch(e){}}
+function raySphere(o,d,c,r){const oc=o.clone().sub(c);const b=oc.dot(d);
+ const cc=oc.lengthSq()-r*r,disc=b*b-cc;if(disc<0)return -1;
+ const t=-b-Math.sqrt(disc);return t>0?t:-1}
+function rayBox(o,d,c){let t0=0,t1=1e9;
+ const lo=[c.x0,0,c.z0],hi=[c.x1,c.h||2,c.z1],oo=[o.x,o.y,o.z],dd=[d.x,d.y,d.z];
+ for(let i=0;i<3;i++){if(Math.abs(dd[i])<1e-8){if(oo[i]<lo[i]||oo[i]>hi[i])return -1}
+  else{let ta=(lo[i]-oo[i])/dd[i],tb=(hi[i]-oo[i])/dd[i];
+   if(ta>tb)[ta,tb]=[tb,ta];t0=Math.max(t0,ta);t1=Math.min(t1,tb);if(t0>t1)return -1}}
+ return t0>0?t0:-1}
+function damageEnemy(e,dmg,dir,head){if(e.hp<=0)return;
+ e.hp-=dmg;e.stagger=Math.min(1,e.stagger+dmg/55);
+ e.kb.add(dir.clone().multiplyScalar(head?.9:.45));hitmarkT=.16;sfx('hit');
+ if(e.hp<=0){e.hp=0;e.deadT=0;kills++;sfx('pick');
+  if(Math.random()<.5)dropPickup(e.group.position,kills%2?'ammo':'health');}}
+function dropPickup(pos,kind){const g=new THREE.Group();g.position.copy(pos);g.position.y=.45;
+ box(.42,.3,.42,kind==='ammo'?0x4a5c34:0xd8d2c4,0,0,0,0,g);
+ if(kind==='health'){box(.3,.1,.12,0xb03028,0,.16,0,0,g);box(.12,.1,.3,0xb03028,0,.16,0,0,g);}
+ else box(.44,.1,.2,0xc8a84a,0,.16,0,0,g);
+ scene.add(g);pickups.push({g,kind,t:0});}
+function shoot(){
+ if(mag<=0){startReload();return}
+ mag--;shots++;shootT=0;recoil=Math.min(1,recoil+(ads>.5?.55:.8));sfx('shot');
+ const mp=muzzle.getWorldPosition(V3());
+ // true mouse aim: the shot ray leaves the crosshair centre (camera),
+ // tracer still draws from the muzzle to wherever the crosshair hit.
+ const dir=camera.getWorldDirection(V3());
+ const origin=camera.position.clone();
+ const spread=ads>.5?.004:(crouch>.5?.011:.024)+(speedSm>.4?.008:0);
+ dir.x+=(Math.random()-.5)*2*spread;dir.y+=(Math.random()-.5)*2*spread;
+ dir.z+=(Math.random()-.5)*2*spread;dir.normalize();
+ flash.position.copy(mp);flash.material.opacity=.95;flash.scale.setScalar(1+Math.random());
+ flashLight.position.copy(mp);flashLight.intensity=18;
+ let bestT=40,bestE=null,bestHead=false;
+ for(const e of enemies){if(e.hp<=0)continue;
+  const p=e.group.position;
+  const th=raySphere(origin,dir,V3(p.x,1.62,p.z),.26);
+  const tb=raySphere(origin,dir,V3(p.x,1.02,p.z),.5);
+  if(th>0&&th<bestT){bestT=th;bestE=e;bestHead=true}
+  else if(tb>0&&tb<bestT){bestT=tb;bestE=e;bestHead=false}}
+ for(const c of colliders){const t=rayBox(origin,dir,c);
+  if(t>0&&t<bestT){bestT=t;bestE=null}}
+ const end=origin.clone().add(dir.clone().multiplyScalar(bestT));
+ if(bestE)damageEnemy(bestE,bestHead?85:34,dir,bestHead);
+ const geo=new THREE.BufferGeometry().setFromPoints([mp,end]);
+ const line=new THREE.Line(geo,new THREE.LineBasicMaterial({color:0xffe2a0,transparent:true,opacity:.9}));
+ scene.add(line);tracers.push({line,t:0});
+ if(mag===0)startReload();
+}
+let fireTimer=0;
+function rotWorld(b,axis,deg){
+ if(!b||!deg)return;root.updateMatrixWorld(true);
+ const pq=b.parent.getWorldQuaternion(new THREE.Quaternion());
+ const wq=new THREE.Quaternion().setFromAxisAngle(axis,THREE.MathUtils.degToRad(deg));
+ const cur=b.getWorldQuaternion(new THREE.Quaternion());
+ const nq=wq.multiply(cur);
+ b.quaternion.copy(pq.invert().multiply(nq));
+}
+function aimBone(b,child,target){
+ root.updateMatrixWorld(true);
+ const hp=b.getWorldPosition(V3()),cp=child.getWorldPosition(V3());
+ const cur=cp.sub(hp).normalize(),des=target.clone().sub(hp).normalize();
+ const q=new THREE.Quaternion().setFromUnitVectors(cur,des);
+ const pq=b.parent.getWorldQuaternion(new THREE.Quaternion());
+ const curQ=b.getWorldQuaternion(new THREE.Quaternion());
+ b.quaternion.copy(pq.invert().multiply(q.multiply(curQ)));
+}
+function solveLeftArm(targetWorld,frontAmt=0){
+ const up=bone('LeftArm'),fo=bone('LeftForeArm'),ha=bone('LeftHand');
+ root.updateMatrixWorld(true);
+ const S=up.getWorldPosition(V3());
+ const L1=S.distanceTo(fo.getWorldPosition(V3())),L2=fo.getWorldPosition(V3()).distanceTo(ha.getWorldPosition(V3()));
+ let T=targetWorld.clone();const d=Math.min(S.distanceTo(T),(L1+L2)*.995);
+ const dir=T.clone().sub(S).normalize();T=S.clone().add(dir.clone().multiplyScalar(d));
+ const a=(L1*L1-L2*L2+d*d)/(2*d),h=Math.sqrt(Math.max(0,L1*L1-a*a));
+ const fwd=V3(Math.sin(yaw),0,Math.cos(yaw)),right=V3(-fwd.z,0,fwd.x);
+ let pole=V3(0,-1,0).add(right.clone().multiplyScalar(-.55)).add(fwd.clone().multiplyScalar(THREE.MathUtils.lerp(-.25,.85,frontAmt)));
+ pole.sub(dir.clone().multiplyScalar(pole.dot(dir))).normalize();
+ const elbow=S.clone().add(dir.clone().multiplyScalar(a)).add(pole.multiplyScalar(h));
+ aimBone(up,fo,elbow);aimBone(fo,ha,T);
+ // keep approved left-hand orientation relative to rifle
+ root.updateMatrixWorld(true);
+ const rq=rifle.getWorldQuaternion(new THREE.Quaternion());
+ // base world orientation captured at load (yaw 0); rotate by current yaw about Y
+ const desired=new THREE.Quaternion().setFromAxisAngle(V3(0,1,0),yaw).multiply(baseLeftHandWorldQ);
+ const pq=ha.parent.getWorldQuaternion(new THREE.Quaternion());
+ ha.quaternion.copy(pq.invert().multiply(desired));
+}
+// Lower the right hand (and rifle with it) by IK, preserving the hand's
+// world orientation so barrel pitch and the approved grip are unchanged;
+// the elbow simply bends more, tucked down/back.
+function lowerRightHand(amount){
+ if(amount<=0.001)return;
+ const up=bone('RightArm'),fo=bone('RightForeArm'),ha=bone('RightHand');
+ root.updateMatrixWorld(true);
+ const handQ=ha.getWorldQuaternion(new THREE.Quaternion());
+ const S=up.getWorldPosition(V3()),H=ha.getWorldPosition(V3());
+ const L1=S.distanceTo(fo.getWorldPosition(V3())),L2=fo.getWorldPosition(V3()).distanceTo(H);
+ let T=H.clone();T.y-=amount;
+ const d=Math.min(S.distanceTo(T),(L1+L2)*.995);
+ const dir=T.clone().sub(S).normalize();T=S.clone().add(dir.clone().multiplyScalar(d));
+ const a=(L1*L1-L2*L2+d*d)/(2*d),h=Math.sqrt(Math.max(0,L1*L1-a*a));
+ const fwd=V3(Math.sin(yaw),0,Math.cos(yaw)),right=V3(-fwd.z,0,fwd.x);
+ let pole=V3(0,-1,0).add(right.clone().multiplyScalar(.55)).add(fwd.clone().multiplyScalar(-.35));
+ pole.sub(dir.clone().multiplyScalar(pole.dot(dir))).normalize();
+ const elbow=S.clone().add(dir.clone().multiplyScalar(a)).add(pole.multiplyScalar(h));
+ aimBone(up,fo,elbow);aimBone(fo,ha,T);
+ root.updateMatrixWorld(true);
+ const pq=ha.parent.getWorldQuaternion(new THREE.Quaternion());
+ ha.quaternion.copy(pq.invert().multiply(handQ));
+}
+
+// ===== Director enemies: same rig + walk clip, profession tints, shamble =====
+const PROF=[['cop',0x8fa3c8],['medic',0xe8e2d4],['worker',0xd8a860],['cook',0xc8c8c8],['clerk',0xa8c8a0],['driver',0xc88a7a]];
+function rotBoneW(b,axis,deg,owner){if(!b||!deg)return;owner.updateMatrixWorld(true);
+ const pq=b.parent.getWorldQuaternion(new THREE.Quaternion());
+ const wq=new THREE.Quaternion().setFromAxisAngle(axis,THREE.MathUtils.degToRad(deg));
+ const cur=b.getWorldQuaternion(new THREE.Quaternion());
+ b.quaternion.copy(pq.invert().multiply(wq.multiply(cur)));}
+// Enemy rig parsed ONCE, then cloned per spawn. Re-parsing the whole
+// GLB for every enemy was the load hitch (and blob-texture churn).
+let enemyTemplate=null,enemyParsing=false;
+function cloneRig(src){
+ const srcNodes=[],clone=src.clone(true),cloneNodes=[];
+ src.traverse(o=>srcNodes.push(o));clone.traverse(o=>cloneNodes.push(o));
+ const map=new Map();srcNodes.forEach((o,i)=>map.set(o,cloneNodes[i]));
+ clone.traverse(o=>{if(o.isSkinnedMesh){
+   o.skeleton=new THREE.Skeleton(
+     o.skeleton.bones.map(b=>map.get(b)),o.skeleton.boneInverses);
+   o.bind(o.skeleton,o.bindMatrix);}});
+ return clone;}
+function spawnEnemy(x,z,i){
+ const [prof,tint]=PROF[i%PROF.length];
+ if(!enemyTemplate){
+   spawnQueue.unshift([x,z,i]); // wait for the one template parse
+   if(!enemyParsing){enemyParsing=true;
+     new GLTFLoader().parse(bytes.buffer,'',g=>{
+       enemyTemplate=g;enemyParsing=false;spawnTimer=0;},
+       e=>{enemyParsing=false;console.warn('enemy template',e)});}
+   return;}
+ const g=enemyTemplate;
+  const group=new THREE.Group();group.position.set(x,0,z);scene.add(group);
+  const fall=new THREE.Group();group.add(fall);
+  const m=cloneRig(g.scene);m.scale.setScalar(1.75);fall.add(m);
+  const eb={};const kill=[];
+  m.traverse(o=>{if(o.isBone)eb[o.name]=o;
+   if(o.name.startsWith('m4_')||o.name==='Plane')kill.push(o);
+   if(o.isMesh){o.material=o.material.clone();
+    if(o.material.name&&o.material.name.startsWith('tripo_mat')){
+     if(window.__playerTex)o.material.map=window.__playerTex;
+     o.material.metalnessMap=null;o.material.roughnessMap=null;
+     o.material.roughness=.9;o.material.metalness=0;
+     o.material.color.set(tint).lerp(new THREE.Color(0x8a9a7c),.28);
+     if(o.material.emissive)o.material.emissive.set(tint).multiplyScalar(.07);}
+    o.material.needsUpdate=true;}});
+  kill.forEach(o=>o.parent&&o.parent.remove(o));
+  const grip=g.animations.find(c=>c.name==='ApprovedGrip');
+  if(grip){const bm=new THREE.AnimationMixer(m);const ba=bm.clipAction(grip);
+   ba.play();bm.setTime(Math.max(.001,grip.duration/2));
+   m.traverse(o=>{if(o.isBone){o.userData.q=o.quaternion.clone();o.userData.p=o.position.clone();}});
+   bm.stopAllAction();
+   m.traverse(o=>{if(o.isBone){o.quaternion.copy(o.userData.q);o.position.copy(o.userData.p);}});}
+  const mixer=new THREE.AnimationMixer(m);
+  let walk=g.animations.find(c=>c.name==='ClipWalk');
+  // ClipWalk arm tracks are baked T-pose (player splits them out too):
+  // keep lower+torso only, grip-pose arms stay reaching.
+  if(walk){const keep=['Hips','LeftUpLeg','LeftLeg','LeftFoot','LeftToeBase',
+    'RightUpLeg','RightLeg','RightFoot','RightToeBase','Spine','Spine1','Spine2','Neck','Head'];
+   walk=new THREE.AnimationClip('EnemyWalk',walk.duration,
+    walk.tracks.filter(t=>keep.some(b=>t.name.includes(b))));}
+  let act=null;if(walk){act=mixer.clipAction(walk);act.play();act.time=Math.random()*walk.duration;}
+  // health bar
+  const bar=new THREE.Group();bar.position.y=2.08;group.add(bar);
+  const bg=new THREE.Mesh(new THREE.PlaneGeometry(.78,.1),
+    new THREE.MeshBasicMaterial({color:0x141414,transparent:true,opacity:.72,depthTest:false}));
+  bg.renderOrder=9;bar.add(bg);
+  const fg=new THREE.Mesh(new THREE.PlaneGeometry(.74,.065),
+    new THREE.MeshBasicMaterial({color:0xc23b2a,depthTest:false}));
+  fg.position.z=.005;fg.renderOrder=10;bar.add(fg);
+  pendingSpawns--;enemies.push({group,fall,model:m,bones:eb,mixer,act,bar,fg,prof,
+   hp:100,maxHp:100,speed:.82+((i*29)%40)/100,phase:Math.random()*9,
+   stagger:0,kb:V3(),atkCd:0,deadT:-1,yaw:Math.PI});}
+function spawnWave(n){wave=n;
+ const count=Math.min(3+n,8);
+ const spots=[[-2.5,5],[2.8,8],[0,12],[-4.4,15],[4.4,17],[-1.5,21],[2,24],[0,27]];
+ // stagger parses so a wave never hitches a frame (Android fan/perf)
+ for(let i=0;i<count;i++){spawnQueue.push([spots[i][0],spots[i][1],i+n]);pendingSpawns++;}
+ const w=document.getElementById('wave');if(w)w.textContent='WAVE '+n;}
+function showBanner(txt){const b=document.getElementById('banner');
+ if(b){b.textContent=txt;b.style.opacity=1;}bannerT=2.2;}
+function hurtPlayer(dmg){if(deadT>=0||hp<=0)return;hp=Math.max(0,hp-dmg);sfx('hurt');
+ const d=document.getElementById('dmg');if(d)d.style.opacity=1;
+ setTimeout(()=>{if(d)d.style.opacity=0},160);
+ if(hp<=0){deadT=0;showBanner('YOU FELL');}}
+function gameUpdate(dt){
+ if(demo==='killtest'&&enemies.length&&!killTestDone&&muzzle){killTestDone=true;
+  const e=enemies[0];e.group.position.set(0,0,-4);e.group.rotation.y=Math.PI;
+  camera.position.set(0,1.55,-7.5);camera.lookAt(0,1.05,-4);
+  shoot();shoot();hurtPlayer(9);}
+ if(spawnQueue.length){spawnTimer-=dt;
+  if(spawnTimer<=0){spawnTimer=.3;const q=spawnQueue.shift();spawnEnemy(q[0],q[1],q[2]);}}
+ if(bannerT>0){bannerT-=dt;if(bannerT<=0){const b=document.getElementById('banner');if(b)b.style.opacity=0;}}
+ if(hitmarkT>0){hitmarkT-=dt;const h=document.getElementById('hitmark');
+  if(h)h.style.opacity=hitmarkT>0?1:0;}
+ if(deadT>=0){deadT+=dt;if(deadT>2.6){deadT=-1;hp=100;mag=30;
+   root.position.set(SPAWN.x,SPAWN.y,SPAWN.z);camYaw=Math.PI;camPitch=.18;
+   enemies.forEach((e,i)=>{if(e.hp>0)e.group.position.z=Math.max(e.group.position.z,8+i*2)});
+   showBanner('BACK UP');}}
+ // melee butt strike damage at the strike frame
+ if(meleeT>=.42&&!meleeHitDone){meleeHitDone=true;
+  const fwd=V3(Math.sin(yaw),0,Math.cos(yaw));
+  for(const e of enemies){if(e.hp<=0)continue;
+   const d=e.group.position.clone().sub(root.position);d.y=0;
+   if(d.length()<1.9&&d.normalize().dot(fwd)>.35)damageEnemy(e,58,fwd,false);}}
+ let alive=0;
+ for(let i=enemies.length-1;i>=0;i--){const e=enemies[i];
+  if(e.hp<=0){e.deadT+=dt;e.bar.visible=false;
+   const u=Math.min(1,e.deadT*2.2);
+   e.fall.rotation.x=-(u*u*(3-2*u))*Math.PI/2; // fall backward, flat
+   if(e.deadT>3.4)e.group.position.y=-(e.deadT-3.4)*.5;
+   if(e.deadT>4.6){scene.remove(e.group);enemies.splice(i,1);}
+   continue;}
+  alive++;
+  const to=root.position.clone().sub(e.group.position);to.y=0;
+  const dist=to.length(),dir=to.clone().normalize();
+  e.yaw=Math.atan2(dir.x,dir.z);e.group.rotation.y=e.yaw;
+  e.stagger*=Math.exp(-dt*3.2);e.atkCd-=dt;
+  const sp=e.speed*(1-e.stagger*.75);
+  if(dist>1.35&&deadT<0)e.group.position.add(dir.multiplyScalar(sp*dt));
+  e.group.position.add(e.kb.clone().multiplyScalar(dt));e.kb.multiplyScalar(Math.exp(-dt*6));
+  // separation so they don't stack on him or each other
+  for(const o of enemies){if(o===e||o.hp<=0)continue;
+   const d=e.group.position.clone().sub(o.group.position);d.y=0;const l=d.length();
+   if(l>0&&l<.85)e.group.position.add(d.normalize().multiplyScalar((.85-l)*dt*2.4));}
+  const dp=e.group.position.clone().sub(root.position);dp.y=0;
+  if(dp.length()<.8)e.group.position.copy(root.position).add(dp.normalize().multiplyScalar(.8));
+  collide(e.group.position,.42);
+  if(dist<1.55&&e.atkCd<=0&&deadT<0){e.atkCd=1.15;e.atkT=.35;hurtPlayer(9);}
+  if(e.atkT>0)e.atkT-=dt;
+  if(e.mixer)e.mixer.update(dt*(dist>1.35?sp/1.35:.35));
+  // Director zombie overlay: hunch, arms reaching, stagger lean, swipe
+  const ax=V3(Math.cos(e.yaw),0,-Math.sin(e.yaw));
+  const eb=suf=>{for(const k in e.bones)if(k.endsWith(suf))return e.bones[k];return null};
+  const sway=Math.sin(T*2.1+e.phase)*7,swipe=e.atkT>0?Math.sin((.35-e.atkT)/.35*Math.PI)*38:0;
+  rotBoneW(eb('Spine'),ax,15-e.stagger*22,e.group);
+  rotBoneW(eb('Spine2'),ax,8,e.group);
+  rotBoneW(eb('Head'),ax,-10+Math.sin(T*1.3+e.phase)*4,e.group);
+  rotBoneW(eb('LeftArm'),ax,-20+sway-swipe,e.group);
+  rotBoneW(eb('RightArm'),ax,-20-sway-swipe*1.2,e.group);
+  rotBoneW(eb('LeftForeArm'),ax,-8,e.group);
+  rotBoneW(eb('RightForeArm'),ax,-8,e.group);
+  e.bar.quaternion.copy(camera.quaternion);
+  const frac=Math.max(0,e.hp/e.maxHp);e.fg.scale.x=frac;
+  e.fg.position.x=-(1-frac)*.37;e.bar.visible=frac<1;}
+ if(wave>0&&enemies.length===0&&pendingSpawns===0&&ready&&deadT<0){
+  hp=Math.min(100,hp+25);reserve+=60;showBanner('WAVE '+(wave+1));
+  spawnWave(wave+1);}
+ for(let i=pickups.length-1;i>=0;i--){const p=pickups[i];p.t+=dt;
+  p.g.rotation.y+=dt*2.4;p.g.position.y=.45+Math.sin(p.t*3)*.08;
+  const d=p.g.position.clone().sub(root.position);d.y=0;
+  if(d.length()<1.05){if(p.kind==='ammo')reserve+=60;else hp=Math.min(100,hp+35);
+   sfx('pick');scene.remove(p.g);pickups.splice(i,1);}
+  else if(p.t>25){scene.remove(p.g);pickups.splice(i,1);}}
+ const w=document.getElementById('wave');
+ if(w)w.textContent='WAVE '+wave+' · '+(alive+pendingSpawns)+' LEFT · KILLS '+kills+(padName?' · 🎮':'');
+}
+// ===== touch controls (Android) =====
+if(matchMedia('(pointer:coarse)').matches||new URLSearchParams(location.search).has('touch'))
+ document.body.classList.add('touch');
+(function(){const stick=document.getElementById('stick'),knob=document.getElementById('knob');
+ let sid=null;
+ const setKnob=(dx,dy)=>knob.style.transform=`translate(calc(-50% + ${dx}px),calc(-50% + ${dy}px))`;
+ stick.addEventListener('pointerdown',e=>{sid=e.pointerId;stick.setPointerCapture(sid);move(e);e.stopPropagation();});
+ stick.addEventListener('pointermove',e=>{if(e.pointerId===sid)move(e);});
+ const end=e=>{if(e.pointerId===sid){sid=null;touchMove={x:0,z:0};setKnob(0,0);}};
+ stick.addEventListener('pointerup',end);stick.addEventListener('pointercancel',end);
+ function move(e){const r=stick.getBoundingClientRect();
+  let dx=e.clientX-(r.left+r.width/2),dy=e.clientY-(r.top+r.height/2);
+  const l=Math.hypot(dx,dy),max=42;if(l>max){dx*=max/l;dy*=max/l;}
+  setKnob(dx,dy);touchMove={x:dx/max,z:-dy/max};}
+ const hold=(id,fn)=>{const el=document.getElementById(id);
+  el.addEventListener('pointerdown',e=>{e.preventDefault();e.stopPropagation();fn(true);el.classList.add('on');});
+  const off=e=>{fn(false);el.classList.remove('on');};
+  el.addEventListener('pointerup',off);el.addEventListener('pointercancel',off);};
+ const toggle=(id,fn)=>{const el=document.getElementById(id);let v=false;
+  el.addEventListener('pointerdown',e=>{e.preventDefault();e.stopPropagation();
+   v=!v;fn(v);el.classList.toggle('on',v);});};
+ hold('tFire',v=>touchFire=v);
+ toggle('tAds',v=>touchAds=v);toggle('tCrouch',v=>touchCrouch=v);toggle('tRun',v=>touchRun=v);
+ document.getElementById('tReload').addEventListener('pointerdown',e=>{e.preventDefault();e.stopPropagation();startReload();});
+ document.getElementById('tMelee').addEventListener('pointerdown',e=>{e.preventDefault();e.stopPropagation();startMelee();});
+})();
+// ===== gamepad (Windows/Android) =====
+let padBlocked=false;
+function pollPad(dt){padMove={x:0,z:0};padFire=padAds=padCrouch=padRun=false;
+ if(padBlocked)return;
+ let pads=[];try{pads=navigator.getGamepads?navigator.getGamepads():[];}
+ catch(e){padBlocked=true;padName='';return} // panel permissions policy: no pad, keep playing
+ let gp=null;for(const p of pads)if(p&&p.connected){gp=p;break}
+ padName=gp?gp.id.slice(0,24):'';if(!gp){padPrev=[];return}
+ const dz=v=>Math.abs(v)<.16?0:v;
+ padMove={x:dz(gp.axes[0]||0),z:-dz(gp.axes[1]||0)};
+ const rx=dz(gp.axes[2]||0),ry=dz(gp.axes[3]||0);
+ camYaw-=rx*dt*2.3;camPitch=THREE.MathUtils.clamp(camPitch+ry*dt*1.5,-.25,.65);
+ const b=i=>!!(gp.buttons[i]&&(gp.buttons[i].pressed||gp.buttons[i].value>.35));
+ padFire=b(7);padAds=b(6);padCrouch=b(1);padRun=b(10)||b(4);
+ if(b(2)&&!padPrev[2])startReload();
+ if(b(5)&&!padPrev[5])startMelee();
+ padPrev=gp.buttons.map(x=>x.pressed||x.value>.35);}
+function updateHUD(st,spd){stateEl.textContent=st+' · '+spd.toFixed(1)+' m/s';
+ const lf=document.getElementById('lifeFill'),ln=document.getElementById('lifeNum');
+ if(lf){lf.style.width=hp+'%';
+  lf.style.background=hp>50?'linear-gradient(90deg,#7fc24a,#b7e39a)':
+   hp>25?'linear-gradient(90deg,#d8a83a,#e8c86a)':'linear-gradient(90deg,#b03028,#e05a4a)';}
+ if(ln)ln.textContent=Math.ceil(hp);
+ const m=document.getElementById('mag'),r=document.getElementById('reserve');
+ if(m)m.textContent=mag;if(r)r.textContent=reserve;}
+const clock=new THREE.Clock();let T=0,frameN=0;
+const stateEl=document.getElementById('state');
+let lastFrame=0;
+function animate(ts){
+ requestAnimationFrame(animate);
+ if(!STILL&&ts&&ts-lastFrame<15.5)return; // 60fps draw gate, fan law
+ lastFrame=ts||0;frameN++;
+ const dt=STILL?1/60:Math.min(clock.getDelta(),.05);if(!STILL)T+=dt; // still: freeze state, not dt (mixer needs dt>0)
+ if(!ready){renderer.render(scene,camera);return}
+ pollPad(dt);gameUpdate(dt);
+ // intent
+ let ix=0,iz=0,run=false,wantAds=adsHeld||touchAds||padAds,
+  wantCrouch=!!(keys.KeyC||keys.ControlLeft)||touchCrouch||padCrouch;
+ if(keys.KeyW)iz+=1;if(keys.KeyS)iz-=.65;if(keys.KeyA)ix-=1;if(keys.KeyD)ix+=1;
+ ix+=touchMove.x+padMove.x;iz+=touchMove.z+padMove.z;
+ ix=THREE.MathUtils.clamp(ix,-1,1);iz=THREE.MathUtils.clamp(iz,-1,1);
+ run=!!(keys.ShiftLeft||keys.ShiftRight)||touchRun||padRun;
+ effFire=(fireHeld||touchFire||padFire)&&deadT<0;
+ if(demo){if(!STILL)demoT+=dt;
+   if(demo==='walk')iz=1; if(demo==='run'){iz=1;run=true}
+   if(demo==='strafe')ix=Math.sin(demoT*1.4)>0?1:-1;
+   if(demo==='left')ix=-1; if(demo==='right')ix=1; if(demo==='back')iz=-.65; if(demo==='forward')iz=1;
+   if(demo==='turn'){camYaw+=dt*.9;}
+   if(demo==='ads')wantAds=true;
+   if(demo==='fire'){wantAds=demoT%4>2;}
+   if(demo==='crouch'){wantCrouch=true;iz=demoT%4>2?.7:0;}
+   if(demo==='crouchfire'){wantCrouch=true;wantAds=true;effFire=true;}
+   if(demo==='shootout'){wantAds=true;effFire=true;iz=.55;}
+ }
+ const moving=Math.hypot(ix,iz)>.05;
+ const targetSpeed=moving?(wantCrouch?1.15:(run?4.6:2.0))*Math.min(1,Math.hypot(ix,iz)):0;
+ speedSm+=(targetSpeed-speedSm)*Math.min(1,dt*7);
+ strafeSm+=((moving?ix:0)-strafeSm)*Math.min(1,dt*7);
+ // facing follows camera aim (OTS shooter), turn smoothed; strafe keeps facing aim
+ const desiredYaw=camYaw+Math.PI+(STILL?parseFloat(params.get('plateYaw')||0):0); // plateYaw: audit side views
+ let dy=((desiredYaw-yaw+Math.PI*3)%(Math.PI*2))-Math.PI;
+ const turnRate=THREE.MathUtils.clamp(dy*8,-3.2,3.2);
+ yaw+=turnRate*dt;turnSm=turnRate;
+ const fwd=V3(Math.sin(yaw),0,Math.cos(yaw)),right=V3(-fwd.z,0,fwd.x);
+ const moveDir=fwd.clone().multiplyScalar(iz).add(right.clone().multiplyScalar(ix));
+ if(moveDir.lengthSq()>0)moveDir.normalize();
+ if(!STILL)root.position.add(moveDir.multiplyScalar(speedSm*dt));
+ collide(root.position,.45);
+ root.rotation.y=yaw;
+ ads+=((wantAds?1:0)-ads)*Math.min(1,dt*9);
+ crouch+=((wantCrouch?1:0)-crouch)*Math.min(1,dt*8);
+ recoil*=Math.exp(-dt*11);
+ flash.material.opacity*=Math.exp(-dt*28);flashLight.intensity*=Math.exp(-dt*28);
+ for(let i=tracers.length-1;i>=0;i--){tracers[i].t+=dt;tracers[i].line.material.opacity=.9-tracers[i].t*7;
+  if(tracers[i].t>.14){scene.remove(tracers[i].line);tracers.splice(i,1)}}
+ fireTimer-=dt;
+ if(effFire&&reloadT<0&&meleeT<0&&fireTimer<=0){shoot();fireTimer=ads>.5?.13:.16;}
+ if(reloadT>=0&&!STILL){reloadT+=dt/1.667;if(reloadT>=1){reloadT=-1;
+   const take=Math.min(30-mag,reserve);mag+=take;reserve-=take;}}
+ if(meleeT>=0&&!STILL){meleeT+=dt/.55;if(meleeT>=1)meleeT=-1;}
+ // reset to approved plate5 pose (arms/hands/fingers live here; clips drive the rest)
+ for(const k in bones){bones[k].position.copy(base[k].p);bones[k].quaternion.copy(base[k].q);}
+ model.position.y=0;model.position.z=0;
+ const spd=speedSm;
+ const axisX=V3(Math.cos(yaw),0,-Math.sin(yaw)); // character left
+ const axisZ=fwd.clone();
+ // ---- Director: blend real clips by intent ----
+ if(shootT>=0&&!STILL){shootT+=dt/.45;if(shootT>=1)shootT=-1;}
+ if(!STILL)phase+=dt*(spd>0.05?spd/2.15:0);            // gait cycles, phase-synced across walk/jog/sprint
+ if(!STILL)backPhase+=dt*(spd>0.05?spd/1.45:0);        // ACCAD backwalk cycle: 1.45 m travel, natural rate
+ const L=window.__layers;
+ for(const k in L)L[k].target=0;
+ const clamp01=v=>THREE.MathUtils.clamp(v,0,1);
+ // stand locomotion weights by speed
+ let stand={idle:0,walk:0,jog:0,sprint:0};
+ if(spd<0.15)stand.idle=1;
+ else if(spd<2.0){const u=clamp01((spd-0.15)/1.1);stand.idle=1-u;stand.walk=u;}
+ else if(spd<3.4){const u=clamp01((spd-2.0)/1.4);stand.walk=1-u;stand.jog=u;}
+ else{const u=clamp01((spd-3.4)/1.2);stand.jog=1-u;stand.sprint=u;}
+ let loco={...stand};
+ // Strafe/diagonal: legs directed from the clean walk/jog clips, hips yawed
+ // toward travel (8-way), torso counter-yawed to keep aim. The ACCAD
+ // side-step drill travels 0.25 m/s; at game speed it warped/skated.
+ const backpedal=moving&&iz<-0.2&&Math.abs(iz)>=Math.abs(ix)*0.7;
+ if(backpedal){loco={idle:0,walk:0,jog:0,sprint:0,back:1};}
+ let lowerYawTarget=0;
+ if(moving&&!backpedal&&spd>0.15)
+   lowerYawTarget=THREE.MathUtils.clamp(THREE.MathUtils.radToDeg(Math.atan2(ix,Math.max(iz,0))),-68,68);
+ lowerYawSm+=(lowerYawTarget-lowerYawSm)*Math.min(1,dt*7+ (STILL?1:0));
+ const crouchMove=clamp01(spd/1.0);
+ for(const k in loco){const w=loco[k]*(1-crouch);if(L['L_'+k])L['L_'+k].target+=w;if(L['T_'+k])L['T_'+k].target+=w;}
+ if(L.L_crouchIdle)L.L_crouchIdle.target+=crouch*(1-crouchMove);
+ if(L.L_crouchWalk)L.L_crouchWalk.target+=crouch*crouchMove;
+ if(L.T_crouchIdle)L.T_crouchIdle.target+=crouch*(1-crouchMove);
+ if(L.T_crouchWalk)L.T_crouchWalk.target+=crouch*crouchMove;
+ // torso overlays: melee > reload > shoot (torso only, grip untouched).
+ // ADS has no clip overlay: the approved plate5 pose IS the ADS pose.
+ let overlay=null,overlayW=0;
+ if(meleeT>=0){overlay=null;overlayW=0;} // butt overlay carries melee; hook torso twist broke left grip
+ else if(reloadT>=0){overlay='T_reload';overlayW=0.7;}
+ else if(shootT>=0){overlay='T_shoot';overlayW=0.55*Math.sin(Math.min(1,shootT*1.15)*Math.PI);}
+ if(overlay&&L[overlay]){
+   for(const k in L)if(k.startsWith('T_'))L[k].target*= (1-overlayW);
+   L[overlay].target+=overlayW;
+ }
+ // melee legs stay on locomotion/idle: ClipMelee leg tracks seam-pop
+ // times + smoothed weights
+ const phaseT=(phase%1+1)%1,backT=(backPhase%1+1)%1;
+ for(const k in L){
+   const layer=L[k],dur=layer.clip.duration;
+   if(k.endsWith('_back'))layer.action.time=backT*dur;
+   else if(k.endsWith('idle')||k.endsWith('crouchIdle')||k==='T_pistolIdle')layer.action.time=T%dur;
+   else if(k==='T_shoot')layer.action.time=Math.max(0,shootT)*dur;
+   else if(k==='T_reload')layer.action.time=Math.max(0,reloadT)*dur;
+   else if(k.endsWith('melee'))layer.action.time=Math.max(0,meleeT)*dur;
+   else layer.action.time=phaseT*dur;
+   layer.action.time+=(frameN&1)*0.0007; // force PropertyMixer reapply after base reset (change-detection skips static poses)
+   if(STILL||(demo&&demoT<dt*1.6))layer.w=layer.target; else layer.w+=(layer.target-layer.w)*Math.min(1,dt*(k.startsWith('T_')?13:9));
+   layer.action.setEffectiveWeight(layer.w);
+ }
+ window.__mixer.update(0);
+ // 8-way lower body: hips yaw toward travel, spine counter-yaws to aim.
+ // Sign: facing +Z, strafe-right travel is -X, hips rotate -atan2(ix,iz).
+ if(Math.abs(lowerYawSm)>0.5){
+   rotWorld(bone('Hips'),V3(0,1,0),-lowerYawSm);
+   rotWorld(bone('Spine'),V3(0,1,0),lowerYawSm*.34);
+   rotWorld(bone('Spine1'),V3(0,1,0),lowerYawSm*.30);
+   rotWorld(bone('Spine2'),V3(0,1,0),lowerYawSm*.26);
+ }
+ // Director overlays: aim pitch, hip-fire drop, recoil, butt strike.
+ // ADS (ads=1) = approved plate5 grip exactly. Hip fire drops the rifle
+ // out of the shoulder (spine + upper arm down) but the forearm counter-
+ // pitches up, so the barrel stays level toward the crosshair instead of
+ // pointing at the ground (was -22.8° butt->muzzle). Left hand IK follows
+ // the handguard, both grips stay closed, wrist angle untouched.
+ const pitchDeg=THREE.MathUtils.radToDeg(camPitch-.18)*(.45+.4*ads);
+ const hipDrop=1-ads;
+ rotWorld(bone('Spine2'),axisX,pitchDeg*.55-recoil*2.0+hipDrop*3);
+ rotWorld(bone('Head'),axisX,pitchDeg*.35-hipDrop*5);
+ rotWorld(bone('RightArm'),axisX,hipDrop*12+recoil*4);
+ rotWorld(bone('RightForeArm'),axisX,hipDrop*(-11-crouch*28)); // crouch torso pitches the rifle down; counter it in hip fire only
+ rotWorld(bone('Spine2'),axisZ,hipDrop*2.5);
+ // Melee: two-handed butt strike. Both hands stay on the rifle; torso
+ // winds up then drives the buttplate forward across the front, muzzle
+ // trailing back/up. Envelope: windup -.25, strike +.45, recover 1.
+ let buttE=0;
+ if(meleeT>=0){
+   const keys=[[0,0],[.25,-.45],[.45,1],[.62,.82],[1,0]];
+   for(let i=1;i<keys.length;i++)if(meleeT<=keys[i][0]){
+     const [t0,v0]=keys[i-1],[t1,v1]=keys[i];
+     const u=(meleeT-t0)/(t1-t0);buttE=v0+(v1-v0)*(u*u*(3-2*u));break;}
+   if(buttE>=0){ // strike: butt sweeps across the front, muzzle trails back
+     const P=(k,d)=>parseFloat(params.get(k)||d);
+     rotWorld(bone('Spine'),V3(0,1,0),buttE*P('mSpineYaw',14));
+     rotWorld(bone('Spine2'),V3(0,1,0),buttE*P('mSpine2Yaw',20));
+     rotWorld(bone('Spine2'),axisX,buttE*P('mSpinePitch',14));
+     rotWorld(bone('RightArm'),axisX,buttE*P('mArmPitch',-34));
+     rotWorld(bone('RightArm'),V3(0,1,0),buttE*P('mArmYaw',70));
+     rotWorld(bone('RightForeArm'),axisX,buttE*P('mForePitch',45));
+     rotWorld(bone('RightForeArm'),V3(0,1,0),buttE*P('mForeYaw',0));
+   }else{ // windup: small pull-back, grips stay closed and reachable
+     const w=-buttE;
+     rotWorld(bone('Spine'),V3(0,1,0),w*-4);
+     rotWorld(bone('Spine2'),V3(0,1,0),w*-5);
+     rotWorld(bone('RightArm'),axisX,w*4);
+     rotWorld(bone('RightArm'),V3(0,1,0),w*-5);
+   }
+   rotWorld(bone('Head'),V3(0,1,0),buttE*-10);
+   if(buttE>0)model.position.z=buttE*0.20; // lunge into the butt strike
+ }
+ // hip fire: rifle sits low at the waist, barrel level (see overlay above)
+ if(meleeT<0&&reloadT<0)lowerRightHand(hipDrop*0.17*(1-crouch*0.45));
+ root.updateMatrixWorld(true);
+ // Left hand IK: approved handguard grip normally; reload travels in
+ // WORLD/body space so the pouch stays at the FRONT of his belt (the old
+ // rifle-local pouch offset landed behind him — butt-scratch read).
+ // Path: handguard -> mag -> front carry -> front-belt pouch -> dwell ->
+ // front carry -> mag -> regrip. Never crosses behind the hips plane.
+ const handguardWorld=rifle.localToWorld(leftWristLocal.clone());
+ const magWorld=rifle.localToWorld(magLocal.clone());
+ const hipsWorld=bone('Hips').getWorldPosition(V3());
+ // Johnathan: further front still — wrist well clear of the waist
+ // silhouette from behind (fingers reach back into the front pouch).
+ const pouchWorld=hipsWorld.clone().add(fwd.clone().multiplyScalar(.40))
+   .add(right.clone().multiplyScalar(-.08)); pouchWorld.y=hipsWorld.y+.08;
+ const carryWorld=hipsWorld.clone().add(fwd.clone().multiplyScalar(.48))
+   .add(right.clone().multiplyScalar(-.04)); carryWorld.y=hipsWorld.y+.30;
+ let targetWorld=handguardWorld.clone();
+ if(reloadT>=0){const u=reloadT;
+   const seg=(a,b,t)=>a.clone().lerp(b,THREE.MathUtils.smoothstep(THREE.MathUtils.clamp(t,0,1),0,1));
+   if(u<.18)targetWorld=seg(handguardWorld,magWorld,u/.18);
+   else if(u<.34)targetWorld=seg(magWorld,carryWorld,(u-.18)/.16);
+   else if(u<.50)targetWorld=seg(carryWorld,pouchWorld,(u-.34)/.16);
+   else if(u<.58)targetWorld=pouchWorld.clone();
+   else if(u<.74)targetWorld=seg(pouchWorld,carryWorld,(u-.58)/.16);
+   else if(u<.86)targetWorld=seg(carryWorld,magWorld,(u-.74)/.12);
+   else if(u<.97)targetWorld=seg(magWorld,handguardWorld,(u-.86)/.11);
+   else targetWorld=handguardWorld.clone();
+   // mag follows hand during out/in
+   const magOut=(u>.18&&u<.86)?1:0;
+   magGroup.position.y=magOut?-.16*Math.sin(Math.min(1,(u-.18)/.7)*Math.PI):0;
+ } else magGroup.position.y=0;
+ // melee keeps the left hand on the handguard (two-handed butt strike)
+ const frontAmt=reloadT<0?0:THREE.MathUtils.smoothstep(reloadT,.16,.34)*(1-THREE.MathUtils.smoothstep(reloadT,.74,.88));
+ solveLeftArm(targetWorld,frontAmt);
+ // camera OTS: behind right shoulder, ADS pulls in
+ const camDist=THREE.MathUtils.lerp(3.4,1.55,ads),shoulder=THREE.MathUtils.lerp(.62,.34,ads);
+ const camTarget=root.position.clone().add(V3(0,1.42-crouch*.3,0)).add(right.clone().multiplyScalar(shoulder*.35));
+ const back=V3(Math.sin(camYaw),0,Math.cos(camYaw));
+ camera.position.copy(camTarget).add(back.multiplyScalar(camDist)).add(right.clone().multiplyScalar(shoulder));
+ camera.position.y+=Math.sin(camPitch)*camDist*.55+.25;
+ camera.position.y=Math.max(camera.position.y,.6); // never under the street
+ root.position.y=Math.max(root.position.y,0);
+ camera.lookAt(camTarget.clone().add(V3(-Math.sin(camYaw),0,-Math.cos(camYaw)).multiplyScalar(6)).add(V3(0,-camPitch*2.2,0)));
+ camera.fov=THREE.MathUtils.lerp(55,42,ads);camera.updateProjectionMatrix();
+ const crossEl=document.getElementById('cross');
+ if(crossEl)crossEl.style.transform=`translate(-50%,-50%) scale(${(1.25-ads*.45+recoil*.5+(spd>.4?.18:0)).toFixed(2)})`;
+ const st=deadT>=0?'down':meleeT>=0?'melee — butt stroke':reloadT>=0?'reload':effFire?(crouch>.5?(ads>.5?'crouch ADS fire':'crouch hip fire'):(ads>.5?'ADS fire':'hip fire')):
+   ads>.5?'ADS':crouch>.5?(spd>.3?'crouch walk':'crouch'):
+   spd>3?'run':spd>.3?(Math.abs(strafeSm)>.6&&Math.abs(iz)<.2?'strafe':'walk'):
+   Math.abs(turnSm)>.4?'turn':'idle — Director breathing';
+ updateHUD(st,spd);
+ const kneeFlex=side=>{const a=bone(side+'Leg').getWorldPosition(V3()).sub(bone(side+'UpLeg').getWorldPosition(V3()));
+   const b=bone(side+'Foot').getWorldPosition(V3()).sub(bone(side+'Leg').getWorldPosition(V3()));
+   return Math.round(THREE.MathUtils.radToDeg(a.angleTo(b)));};
+ window.__audit={state:st,speed:spd,ads,crouch,shots,yaw,camYaw:+camYaw.toFixed(3),
+   camPitch:+camPitch.toFixed(3),aimMode,mouseLocked,lockFailed,aimEvents:window.__aimEvents||0,ready,hp,mag,reserve,kills,wave,
+   enemiesAlive:enemies.filter(e=>e.hp>0).length,enemiesTotal:enemies.length,
+   enemyHp:enemies.map(e=>Math.round(e.hp)),touch:document.body.classList.contains('touch'),pad:padName,
+   pos:root.position.toArray(),camPos:camera.position.toArray().map(v=>+v.toFixed(2)),
+   hipsNDC:(()=>{const v=bone('Hips').getWorldPosition(V3()).project(camera);
+     return [v.x,v.y,v.z].map(n=>+n.toFixed(2))})(),padBlocked,fwd:fwd.toArray(),right:right.toArray(),moveDir:moveDir.toArray(),
+   texPlayer:!!window.__texPlayer,texPolymer:!!window.__texPolymer,clips:window.__clipNames,
+   layers:Object.fromEntries(Object.entries(window.__layers).filter(([k,v])=>v.w>0.03).map(([k,v])=>[k,+v.w.toFixed(2)])),
+   kneeL:kneeFlex('Left'),kneeR:kneeFlex('Right'),
+   hipsY:bone('Hips').getWorldPosition(V3()).y,footY:[bone('LeftFoot').getWorldPosition(V3()).y,bone('RightFoot').getWorldPosition(V3()).y],
+   leftGripErr:bone('LeftHand').getWorldPosition(V3()).distanceTo(rifle.localToWorld(leftWristLocal.clone())),
+   rightGripErr:bone('RightHand').getWorldPosition(V3()).distanceTo(gripNode.getWorldPosition(V3())),
+   lowerYaw:+lowerYawSm.toFixed(1),buttE:+buttE.toFixed(2),
+   footL:bone('LeftFoot').getWorldPosition(V3()).sub(root.position).toArray().map(v=>+v.toFixed(2)),
+   footR:bone('RightFoot').getWorldPosition(V3()).sub(root.position).toArray().map(v=>+v.toFixed(2)),
+   buttFwd:+buttNode.getWorldPosition(V3()).sub(bone('Spine2').getWorldPosition(V3())).dot(fwd).toFixed(2),
+   buttY:+buttNode.getWorldPosition(V3()).y.toFixed(2),
+   muzzleFwd:+muzzle.getWorldPosition(V3()).sub(bone('Spine2').getWorldPosition(V3())).dot(fwd).toFixed(2),
+   muzzleY:+muzzle.getWorldPosition(V3()).y.toFixed(2),
+   muzzlePitchDeg:(()=>{const d=muzzle.getWorldPosition(V3()).sub(buttNode.getWorldPosition(V3())).normalize();
+     return +THREE.MathUtils.radToDeg(Math.asin(THREE.MathUtils.clamp(d.y,-1,1))).toFixed(1)})(),
+   reloadT:+reloadT.toFixed(2),
+   leftHandRel:(()=>{const d=bone('LeftHand').getWorldPosition(V3()).sub(hipsWorld);
+     return {fwd:+d.dot(fwd).toFixed(2),right:+d.dot(right).toFixed(2),y:+d.y.toFixed(2)}})(),
+   leftElbowRel:(()=>{const d=bone('LeftForeArm').getWorldPosition(V3()).sub(hipsWorld);
+     return {fwd:+d.dot(fwd).toFixed(2),right:+d.dot(right).toFixed(2),y:+d.y.toFixed(2)}})(),
+   leftShoulderRel:(()=>{const d=bone('LeftArm').getWorldPosition(V3()).sub(hipsWorld);
+     return {fwd:+d.dot(fwd).toFixed(2),right:+d.dot(right).toFixed(2),y:+d.y.toFixed(2)}})(),
+   pouchRel:(()=>{const d=pouchWorld.clone().sub(hipsWorld);
+     return {fwd:+d.dot(fwd).toFixed(2),right:+d.dot(right).toFixed(2),y:+d.y.toFixed(2)}})(),
+   leftTargetErr:+bone('LeftHand').getWorldPosition(V3()).distanceTo(targetWorld).toFixed(3),
+   muzzle:muzzle.getWorldPosition(V3()).toArray(),
+   dbg:Object.fromEntries(Object.entries(window.__layers).filter(([k,v])=>v.w>0.03).map(([k,v])=>[k,{t:+v.action.time.toFixed(2),w:v.action.weight,ew:v.action.getEffectiveWeight(),tracks:v.clip.tracks.length}])),
+   legQ:bone('LeftLeg').quaternion.toArray().map(v=>+v.toFixed(3))};
+ if(params.get('audit'))document.body.dataset.audit=JSON.stringify(window.__audit);
+ renderer.render(scene,camera);
+}
+animate();
+addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight)});
+</script></body></html>
