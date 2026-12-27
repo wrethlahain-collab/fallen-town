@@ -85,25 +85,59 @@ function aimBy(dx,dy){window.__aimEvents=(window.__aimEvents||0)+1;const s=.0023
  camYaw-=dx*s;camPitch=THREE.MathUtils.clamp(camPitch+dy*s*.85,-.38,.72);demo=null;}
 document.addEventListener('pointerlockchange',()=>{
  mouseLocked=document.pointerLockElement===renderer.domElement;
+ if(!mouseLocked)captureTried=false; // Esc released: next click may recapture
  aimMode=mouseLocked?'locked':(lockFailed?'move':'click');setAimHint();});
 document.addEventListener('pointerlockerror',()=>{
  lockFailed=true;aimMode='move';setAimHint();});
+// Mouse buttons are a chord (RMB ADS + LMB fire): always sync held
+// state from the e.buttons bitmask, never from single button events
+// alone — a missed/extra pointerdown (capture click, lock change)
+// must not leave fire or ADS stuck off/on.
+let suppressFire=false; // plain first click captures without firing
+function syncMouseButtons(e){
+ if(e.pointerType&&e.pointerType!=='mouse')return;
+ adsHeld=!!(e.buttons&2);
+ fireHeld=!!(e.buttons&1)&&!suppressFire;
+ if(!(e.buttons&1)){suppressFire=false;drag=null}}
+function tryCapture(){
+ captureTried=true;
+ const fail=()=>{lockFailed=true;aimMode='move';setAimHint();};
+ try{const p=renderer.domElement.requestPointerLock({unadjustedMovement:true});
+   if(p&&p.catch)p.catch(()=>{try{const q=renderer.domElement.requestPointerLock();
+     if(q&&q.catch)q.catch(fail);}catch(_){fail();}});
+ }catch(_){try{const q=renderer.domElement.requestPointerLock();
+   if(q&&q.catch)q.catch(fail);}catch(__){fail();}}}
+// ROOT CAUSE of "can't fire when ADS": with RMB already held, pressing
+// LMB fires NO pointerdown (the pointer is already active) — only a
+// mousedown. Same for releasing one button of the chord. So mouse
+// events drive the chord too; pointer+mouse for the same press are
+// deduped, and held state always comes from the buttons bitmask.
+let lastDownKey='',lastDownT=0;
+function handleMouseDown(e){
+ const key=e.button+':'+e.buttons,now=performance.now();
+ if(key===lastDownKey&&now-lastDownT<80)return; // pointerdown+mousedown pair
+ lastDownKey=key;lastDownT=now;
+ demo=null;
+ if(e.button===0)drag={x:e.clientX,y:e.clientY,moved:0};
+ if(!mouseLocked&&!lockFailed&&e.button===0&&!captureTried){
+   // First click captures. A plain click does not fire, but if ADS is
+   // already held (RMB down) this click IS the trigger — never swallow
+   // it. Button state is set before/regardless of the lock request.
+   suppressFire=!(e.buttons&2);
+   syncMouseButtons(e);
+   tryCapture();
+   return;}
+ syncMouseButtons(e);}
 renderer.domElement.addEventListener('pointerdown',e=>{
  if(e.pointerType==='touch'){drag={x:e.clientX,y:e.clientY,moved:99};return} // touch: drag = look, FIRE button shoots
- if(!mouseLocked&&!lockFailed&&e.button===0){
-   // first click captures; it does not fire. Relative aim works
-   // immediately too, in case capture is blocked/pending.
-   captureTried=true;
-   try{const p=renderer.domElement.requestPointerLock({unadjustedMovement:true});
-     if(p&&p.catch)p.catch(()=>{try{renderer.domElement.requestPointerLock()}catch(_){lockFailed=true;aimMode='move';setAimHint();}});
-   }catch(_){try{renderer.domElement.requestPointerLock()}
-     catch(__){lockFailed=true;aimMode='move';setAimHint();}}
-   return;}
- if(e.button===0){fireHeld=true;drag={x:e.clientX,y:e.clientY,moved:0}}
- if(e.button===2)adsHeld=true;});
-addEventListener('pointerup',e=>{if(e.button===0){fireHeld=false;drag=null}if(e.button===2)adsHeld=false;});
+ handleMouseDown(e);});
+renderer.domElement.addEventListener('mousedown',e=>handleMouseDown(e));
+addEventListener('pointerup',e=>syncMouseButtons(e));
+addEventListener('mouseup',e=>syncMouseButtons(e));
+addEventListener('pointercancel',e=>syncMouseButtons(e));
+addEventListener('blur',()=>{fireHeld=false;adsHeld=false;suppressFire=false;drag=null;});
 addEventListener('pointermove',e=>{
- if(mouseLocked){aimBy(e.movementX||0,e.movementY||0);return}
+ if(mouseLocked){syncMouseButtons(e);aimBy(e.movementX||0,e.movementY||0);return}
  if(e.pointerType==='mouse'&&(lockFailed||captureTried)&&!drag&&e.target===renderer.domElement){
    aimBy(e.movementX||0,e.movementY||0);return} // panel fallback: true relative aim, no capture
  if(drag){const dx=e.clientX-drag.x,dy=e.clientY-drag.y;drag.moved+=Math.abs(dx)+Math.abs(dy);
@@ -683,7 +717,7 @@ function animate(ts){
    const b=bone(side+'Foot').getWorldPosition(V3()).sub(bone(side+'Leg').getWorldPosition(V3()));
    return Math.round(THREE.MathUtils.radToDeg(a.angleTo(b)));};
  window.__audit={state:st,speed:spd,ads,crouch,shots,yaw,camYaw:+camYaw.toFixed(3),
-   camPitch:+camPitch.toFixed(3),aimMode,mouseLocked,lockFailed,aimEvents:window.__aimEvents||0,ready,hp,mag,reserve,kills,wave,
+   camPitch:+camPitch.toFixed(3),aimMode,mouseLocked,lockFailed,fireHeld,adsHeld,aimEvents:window.__aimEvents||0,ready,hp,mag,reserve,kills,wave,
    enemiesAlive:enemies.filter(e=>e.hp>0).length,enemiesTotal:enemies.length,
    enemyHp:enemies.map(e=>Math.round(e.hp)),touch:document.body.classList.contains('touch'),pad:padName,
    pos:root.position.toArray(),camPos:camera.position.toArray().map(v=>+v.toFixed(2)),
