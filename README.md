@@ -9,8 +9,16 @@ before any public drop — the game itself is one self-contained file.
 
 ## Test on PC (Windows / Linux / macOS)
 
-`index.html` (about 5.5 MB) contains everything: engine, model, clips,
-textures. No install, no build step.
+The game is one self-contained `index.html` (about 5.5 MB: engine,
+model, clips, textures). It ships in this repo as `dist/` parts
+(GitHub upload size limit) — reassemble it once after cloning:
+
+```powershell
+py tools\assemble.py   # Windows
+python3 tools/assemble.py   # Linux / macOS
+```
+
+That writes `index.html` next to this README. No other build step.
 
 ### Option A — just open it
 
@@ -77,7 +85,8 @@ turn/ADS/fire/crouch/melee/reload states for animation checks.
 
 ## Repo layout
 
-- `index.html` — the playable game, single file, offline.
+- `dist/index.html.part*` — the playable game, split for upload;
+  `tools/assemble.py` joins it into `index.html` (single file, offline).
 - `source/template.html` — game source before assets are inlined.
 - `tools/` — clip bake/retarget/audit scripts and the retarget report
   (Blender-side; not needed to play or test).
