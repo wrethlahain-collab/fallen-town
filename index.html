@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>Fallen Town</title>
+<style>
+  html,body{margin:0;padding:0;height:100%;background:#14100d;overflow:hidden;font-family:system-ui,sans-serif}
+  #msg{color:#e8dcc8;display:flex;align-items:center;justify-content:center;height:100%;font-size:18px;letter-spacing:.08em;text-align:center;padding:20px;box-sizing:border-box}
+  iframe{position:fixed;inset:0;width:100%;height:100%;border:0;display:none}
+</style>
+</head>
+<body>
+<div id="msg">FALLEN TOWN<br>loading…</div>
+<iframe id="game" allow="pointer-lock; fullscreen; gamepad; autoplay" allowfullscreen></iframe>
+<script>
+(function(){
+  // Chunk manifest — sizes asserted against actual bytes before assembly.
+  var PARTS = [
+    ["dist/index.html.part01",600000],["dist/index.html.part02",600000],
+    ["dist/index.html.part03",600000],["dist/index.html.part04",600000],
+    ["dist/index.html.part05",600000],["dist/index.html.part06",600000],
+    ["dist/index.html.part07",600000],["dist/index.html.part08",600000],
+    ["dist/index.html.part09",600000],["dist/index.html.part10",111856]
+  ];
+  var TOTAL = 5511856;
+  var msg = document.getElementById('msg');
+  function fail(t){ msg.innerHTML = "FALLEN TOWN<br>" + t + "<br><br>Reload to try again."; }
+  async function fetchPart(path, size){
+    for (var attempt = 0; attempt < 3; attempt++){
+      try{
+        var url = path + (attempt ? ("?fresh=" + Date.now() + "-" + attempt) : "");
+        var r = await fetch(url, attempt ? {cache:"no-store"} : {});
+        if (!r.ok) continue;
+        var buf = new Uint8Array(await r.arrayBuffer());
+        if (buf.length === size) return buf;
+        // size mismatch: stale cache suspect — retry cache-bypassed
+      }catch(e){}
+    }
+    return null;
+  }
+  (async function(){
+    var chunks = [], got = 0;
+    for (var i = 0; i < PARTS.length; i++){
+      var buf = await fetchPart(PARTS[i][0], PARTS[i][1]);
+      if (!buf){ fail("load failed on part " + (i+1) + " of " + PARTS.length + "."); return; }
+      chunks.push(buf); got += buf.length;
+      msg.innerHTML = "FALLEN TOWN<br>loading… " + Math.round(got/TOTAL*100) + "%";
+    }
+    if (got !== TOTAL){ fail("assembled size mismatch (" + got + " vs " + TOTAL + ")."); return; }
+    var blob = new Blob(chunks, {type:"text/html"});
+    var frame = document.getElementById('game');
+    frame.src = URL.createObjectURL(blob);
+    frame.style.display = "block";
+    msg.style.display = "none";
+    frame.focus();
+  })();
+})();
+</script>
+</body>
+</html>
