@@ -333,7 +333,7 @@ setAimHint();
 document.querySelectorAll('button').forEach(b=>b.onclick=()=>{demo=b.dataset.a;demoT=0;
  if(demo==='fire')fireHeld=true;else fireHeld=false;
  if(demo==='reload')startReload();if(demo==='melee')startMelee();
- if(demo==='revads'||demo==='revhip'){if(weapon!=='rev')swapWeapon('rev');}else if(weapon!=='m4')swapWeapon('m4');});
+ if(demo==='revads'||demo==='revhip'||demo==='revrunads'){if(weapon!=='rev')swapWeapon('rev');}else if(weapon!=='m4')swapWeapon('m4');});
 function weaponCap(){return weapon==='rev'?6:30}
 function applyWeaponVisibility(){if(rifle)rifle.visible=weapon==='m4';if(revGroup)revGroup.visible=weapon==='rev';
  const w=document.getElementById('weaponName');if(w)w.textContent=weapon==='rev'?'.357 REVOLVER':'M4A1';}
@@ -344,14 +344,14 @@ function startReload(){if(reloadT<0&&meleeT<0&&mag<weaponCap()&&reserve>0)reload
 function startMelee(){if(meleeT<0&&reloadT<0){meleeT=0;meleeHitDone=false}}
 const params=new URLSearchParams(location.search);
 const STILL=params.has('still');
-if(params.get('weapon')==='rev'||['revads','revhip','revfire'].includes(params.get('demo'))){weapon='rev';mag=6;reserve=24;}
+if(params.get('weapon')==='rev'||['revads','revhip','revfire','revrunads'].includes(params.get('demo'))){weapon='rev';mag=6;reserve=24;}
 if(params.get('demo')){demo=params.get('demo');if(demo==='fire')fireHeld=true;if(demo==='reload')reloadT=.45;if(demo==='melee')meleeT=.45;
  // deterministic plate preset: full speed/phase immediately
  phase=parseFloat(params.get('phase')||'.32');backPhase=phase;
- speedSm={walk:2,run:4.6,left:2,right:2,back:1.3,strafe:2,crouch:1.1}[demo]||0;
+ speedSm={walk:2,run:4.6,runads:4.6,revrunads:4.6,left:2,right:2,back:1.3,strafe:2,crouch:1.1}[demo]||0;
  strafeSm=(demo==='left'?-1:demo==='right'?1:0);
  if(demo==='left')lowerYawSm=-68; if(demo==='right')lowerYawSm=68;
- if(demo==='ads'||demo==='fire'||demo==='revads'||demo==='revfire')ads=.95;
+ if(demo==='ads'||demo==='fire'||demo==='revads'||demo==='revfire'||demo==='runads'||demo==='revrunads')ads=.95;
  if(demo==='revfire')fireHeld=true; if(demo==='crouch'||demo==='crouchfire')crouch=.95;
  if(demo==='crouchfire'){ads=.95;fireHeld=true;shootT=.3;}
  if(params.get('meleeT'))meleeT=parseFloat(params.get('meleeT'));
@@ -402,22 +402,27 @@ function shoot(){
  // tracer still draws from the muzzle to wherever the crosshair hit.
  const dir=camera.getWorldDirection(V3());
  const origin=camera.position.clone();
- const spread=(weapon==='rev'?(ads>.5?.003:.02):(ads>.5?.004:(crouch>.5?.011:.024)))+(speedSm>.4?.008:0);
+ const spread=(weapon==='rev'?(ads>.5?.003:.02):(ads>.5?.004:(crouch>.5?.011:.024)))+(speedSm>.4?.008*(1-ads*.65):0);
  dir.x+=(Math.random()-.5)*2*spread;dir.y+=(Math.random()-.5)*2*spread;
  dir.z+=(Math.random()-.5)*2*spread;dir.normalize();
  flash.position.copy(mp);flash.material.opacity=.95;flash.scale.setScalar(1+Math.random());
  flashLight.position.copy(mp);flashLight.intensity=18;
- let bestT=40,bestE=null,bestHead=false;
+ let bestT=40,bestE=null,bestHead=false,bestCore=false;
  for(const e of enemies){if(e.hp<=0)continue;
   const p=e.group.position;
+  // demonoid sternum core: glowing weak point, triple damage
+  const tc=e.demon?raySphere(origin,dir,V3(p.x,1.34,p.z),.24):-1;
   const th=raySphere(origin,dir,V3(p.x,1.62,p.z),.26);
   const tb=raySphere(origin,dir,V3(p.x,1.02,p.z),.5);
-  if(th>0&&th<bestT){bestT=th;bestE=e;bestHead=true}
-  else if(tb>0&&tb<bestT){bestT=tb;bestE=e;bestHead=false}}
+  if(tc>0&&tc<bestT){bestT=tc;bestE=e;bestCore=true;bestHead=false}
+  else if(th>0&&th<bestT){bestT=th;bestE=e;bestHead=true;bestCore=false}
+  else if(tb>0&&tb<bestT){bestT=tb;bestE=e;bestHead=false;bestCore=false}}
  for(const c of colliders){const t=rayBox(origin,dir,c);
   if(t>0&&t<bestT){bestT=t;bestE=null}}
  const end=origin.clone().add(dir.clone().multiplyScalar(bestT));
- if(bestE)damageEnemy(bestE,weapon==='rev'?(bestHead?160:72):(bestHead?85:34),dir,bestHead);
+ if(bestE){const baseDmg=weapon==='rev'?(bestHead?160:72):(bestHead?85:34);
+   if(bestCore){coreHits++;showBanner('CORE HIT');}
+   damageEnemy(bestE,bestCore?baseDmg*3:baseDmg,dir,bestHead||bestCore);}
  const geo=new THREE.BufferGeometry().setFromPoints([mp,end]);
  const line=new THREE.Line(geo,new THREE.LineBasicMaterial({color:0xffe2a0,transparent:true,opacity:.9}));
  scene.add(line);tracers.push({line,t:0});
@@ -459,8 +464,16 @@ function solveLeftArm(targetWorld,frontAmt=0){
  const rq=rifle.getWorldQuaternion(new THREE.Quaternion());
  // base world orientation captured at load (yaw 0); rotate by current yaw about Y
  let desired=new THREE.Quaternion().setFromAxisAngle(V3(0,1,0),yaw).multiply(baseLeftHandWorldQ);
- if(typeof weapon!=='undefined'&&weapon==='rev'&&reloadT<0)
-   desired=new THREE.Quaternion().setFromAxisAngle(fwd,1.15).multiply(desired); // palm in, fingers wrap grip
+ if(typeof weapon!=='undefined'&&weapon==='rev'&&reloadT<0){
+   // Proper two-hand pistol grip: support palm wraps over the firing
+   // hand/grip, fingers across the front pointing right, thumb forward.
+   // (Was: single roll from the rifle handguard pose — open splayed hand
+   // cupping under the grip, not a grip at all.)
+   const P=(k,d)=>parseFloat(new URLSearchParams(location.search).get(k)||d);
+   const qy=new THREE.Quaternion().setFromAxisAngle(V3(0,1,0),THREE.MathUtils.degToRad(P('revYaw',28)));
+   const qp=new THREE.Quaternion().setFromAxisAngle(right,THREE.MathUtils.degToRad(P('revPitch',18)));
+   const qr=new THREE.Quaternion().setFromAxisAngle(fwd,THREE.MathUtils.degToRad(P('revRoll',58)));
+   desired=qr.multiply(qp).multiply(qy).multiply(desired);}
  const pq=ha.parent.getWorldQuaternion(new THREE.Quaternion());
  ha.quaternion.copy(pq.invert().multiply(desired));
 }
@@ -497,7 +510,7 @@ function rotBoneW(b,axis,deg,owner){if(!b||!deg)return;owner.updateMatrixWorld(t
  b.quaternion.copy(pq.invert().multiply(wq.multiply(cur)));}
 // Enemy rig parsed ONCE, then cloned per spawn. Re-parsing the whole
 // GLB for every enemy was the load hitch (and blob-texture churn).
-let enemyTemplate=null,enemyParsing=false;
+let enemyTemplate=null,enemyParsing=false,demonTemplate=null,demonParsing=false,coreHits=0;
 function cloneRig(src){
  const srcNodes=[],clone=src.clone(true),cloneNodes=[];
  src.traverse(o=>srcNodes.push(o));clone.traverse(o=>cloneNodes.push(o));
@@ -507,16 +520,22 @@ function cloneRig(src){
      o.skeleton.bones.map(b=>map.get(b)),o.skeleton.boneInverses);
    o.bind(o.skeleton,o.bindMatrix);}});
  return clone;}
-function spawnEnemy(x,z,i){
+function spawnEnemy(x,z,i,kind){ const demon=kind==='demon';
  const [prof,tint]=PROF[i%PROF.length];
- if(!enemyTemplate){
-   spawnQueue.unshift([x,z,i]); // wait for the one template parse
-   if(!enemyParsing){enemyParsing=true;
+ const tmpl=demon?demonTemplate:enemyTemplate;
+ if(!tmpl){
+   spawnQueue.unshift([x,z,i,kind]); // wait for the one template parse
+   if(demon&&!demonParsing){demonParsing=true;
+     const db=Uint8Array.from(atob("__DEMON_B64__"),c=>c.charCodeAt(0));
+     new GLTFLoader().parse(db.buffer,'',g=>{
+       demonTemplate=g;demonParsing=false;spawnTimer=0;window.__demonReady=true;},
+       e=>{demonParsing=false;console.warn('demon template',e)});}
+   else if(!demon&&!enemyParsing){enemyParsing=true;
      new GLTFLoader().parse(bytes.buffer,'',g=>{
        enemyTemplate=g;enemyParsing=false;spawnTimer=0;},
        e=>{enemyParsing=false;console.warn('enemy template',e)});}
    return;}
- const g=enemyTemplate;
+ const g=tmpl;
   const group=new THREE.Group();group.position.set(x,0,z);scene.add(group);
   const fall=new THREE.Group();group.add(fall);
   const m=cloneRig(g.scene);m.scale.setScalar(1.75);fall.add(m);
@@ -524,7 +543,16 @@ function spawnEnemy(x,z,i){
   m.traverse(o=>{if(o.isBone)eb[o.name]=o;
    if(o.name.startsWith('m4_')||o.name==='Plane')kill.push(o);
    if(o.isMesh){o.material=o.material.clone();
-    if(o.material.name&&o.material.name.startsWith('tripo_mat')){
+    if(demon){
+     if(o.material.name==='demon_hide'){if(window.__playerTex)o.material.map=window.__playerTex;
+       o.material.color.set(0xb03024);o.material.roughness=.85;}
+     else if(o.material.name==='demon_glow'||o.material.name==='demon_eye'){
+       o.material.color.set(0xff5a18);o.material.emissive&&o.material.emissive.set(0xff4400);
+       if('emissiveIntensity'in o.material)o.material.emissiveIntensity=2.2;}
+     else if(o.material.name==='demon_bone'){o.material.color.set(0xd8cdb4);o.material.roughness=.7;}
+     else{o.material.color.set(0x2a1418);o.material.roughness=.8;}
+     o.material.metalness=0;}
+    else if(o.material.name&&o.material.name.startsWith('tripo_mat')){
      if(window.__playerTex)o.material.map=window.__playerTex;
      o.material.metalnessMap=null;o.material.roughnessMap=null;
      o.material.roughness=.9;o.material.metalness=0;
@@ -549,20 +577,25 @@ function spawnEnemy(x,z,i){
   let act=null;if(walk){act=mixer.clipAction(walk);act.play();act.time=Math.random()*walk.duration;}
   // health bar
   const bar=new THREE.Group();bar.position.y=2.08;group.add(bar);
-  const bg=new THREE.Mesh(new THREE.PlaneGeometry(.78,.1),
+  const bg=new THREE.Mesh(new THREE.PlaneGeometry(demon?1.05:.78,.1),
     new THREE.MeshBasicMaterial({color:0x141414,transparent:true,opacity:.72,depthTest:false}));
   bg.renderOrder=9;bar.add(bg);
-  const fg=new THREE.Mesh(new THREE.PlaneGeometry(.74,.065),
-    new THREE.MeshBasicMaterial({color:0xc23b2a,depthTest:false}));
+  const fg=new THREE.Mesh(new THREE.PlaneGeometry(demon?1.0:.74,.065),
+    new THREE.MeshBasicMaterial({color:demon?0xff6a1a:0xc23b2a,depthTest:false}));
   fg.position.z=.005;fg.renderOrder=10;bar.add(fg);
-  pendingSpawns--;enemies.push({group,fall,model:m,bones:eb,mixer,act,bar,fg,prof,
-   hp:100,maxHp:100,speed:.82+((i*29)%40)/100,phase:Math.random()*9,
-   stagger:0,kb:V3(),atkCd:0,deadT:-1,yaw:Math.PI});}
+  pendingSpawns--;enemies.push({group,fall,model:m,bones:eb,mixer,act,bar,fg,prof:demon?'demonoid':prof,
+   demon,hp:demon?340:100,maxHp:demon?340:100,speed:demon?1.08:.82+((i*29)%40)/100,
+   dmg:demon?16:9,phase:Math.random()*9,
+   stagger:0,kb:V3(),atkCd:0,deadT:-1,yaw:Math.PI});
+ if(demon)showBanner('DEMONOID');}
 function spawnWave(n){wave=n;
  const count=Math.min(3+n,8);
  const spots=[[-2.5,5],[2.8,8],[0,12],[-4.4,15],[4.4,17],[-1.5,21],[2,24],[0,27]];
  // stagger parses so a wave never hitches a frame (Android fan/perf)
- for(let i=0;i<count;i++){spawnQueue.push([spots[i][0],spots[i][1],i+n]);pendingSpawns++;}
+ const demonDemo=(typeof demo!=='undefined'&&(demo==='demon'||demo==='demonkill'));
+ const demons=demonDemo?1:(n>=4?2:(n>=2?1:0));
+ for(let i=0;i<count;i++){const kind=demonDemo?(i===0?'demon':undefined):(i<count-demons?undefined:'demon');
+   spawnQueue.push([demonDemo&&i===0?0.9:spots[i][0],demonDemo&&i===0?-3:spots[i][1],i+n,kind]);pendingSpawns++;}
  const w=document.getElementById('wave');if(w)w.textContent='WAVE '+n;}
 function showBanner(txt){const b=document.getElementById('banner');
  if(b){b.textContent=txt;b.style.opacity=1;}bannerT=2.2;}
@@ -571,12 +604,12 @@ function hurtPlayer(dmg){if(deadT>=0||hp<=0)return;hp=Math.max(0,hp-dmg);sfx('hu
  setTimeout(()=>{if(d)d.style.opacity=0},160);
  if(hp<=0){deadT=0;showBanner('YOU FELL');}}
 function gameUpdate(dt){
- if(demo==='killtest'&&enemies.length&&!killTestDone&&muzzle){killTestDone=true;
-  const e=enemies[0];e.group.position.set(0,0,-4);e.group.rotation.y=Math.PI;
-  camera.position.set(0,1.55,-7.5);camera.lookAt(0,1.05,-4);
-  shoot();shoot();hurtPlayer(9);}
+ if((demo==='killtest'||demo==='demonkill')&&enemies.length&&!killTestDone&&muzzle&&(demo!=='demonkill'||enemies.some(e=>e.demon))){killTestDone=true;
+  const e=demo==='demonkill'?enemies.find(e=>e.demon):enemies[0];e.group.position.set(0,0,-4);e.group.rotation.y=Math.PI;
+  camera.position.set(0,1.55,-7.5);camera.lookAt(0,e.demon?1.34:1.05,-4);
+  shoot();shoot();hurtPlayer(e.dmg||9);}
  if(spawnQueue.length){spawnTimer-=dt;
-  if(spawnTimer<=0){spawnTimer=.3;const q=spawnQueue.shift();spawnEnemy(q[0],q[1],q[2]);}}
+  if(spawnTimer<=0){spawnTimer=.3;const q=spawnQueue.shift();spawnEnemy(q[0],q[1],q[2],q[3]);}}
  if(bannerT>0){bannerT-=dt;if(bannerT<=0){const b=document.getElementById('banner');if(b)b.style.opacity=0;}}
  if(hitmarkT>0){hitmarkT-=dt;const h=document.getElementById('hitmark');
   if(h)h.style.opacity=hitmarkT>0?1:0;}
@@ -629,7 +662,7 @@ function gameUpdate(dt){
   rotBoneW(eb('RightForeArm'),ax,-8,e.group);
   e.bar.quaternion.copy(camera.quaternion);
   const frac=Math.max(0,e.hp/e.maxHp);e.fg.scale.x=frac;
-  e.fg.position.x=-(1-frac)*.37;e.bar.visible=frac<1;}
+  e.fg.position.x=-(1-frac)*(e.demon?.5:.37);e.bar.visible=frac<1;}
  if(wave>0&&enemies.length===0&&pendingSpawns===0&&ready&&deadT<0){
   hp=Math.min(100,hp+25);reserve+=weapon==='rev'?12:60;showBanner('WAVE '+(wave+1));
   spawnWave(wave+1);}
@@ -718,7 +751,8 @@ function animate(ts){
    if(demo==='strafe')ix=Math.sin(demoT*1.4)>0?1:-1;
    if(demo==='left')ix=-1; if(demo==='right')ix=1; if(demo==='back')iz=-.65; if(demo==='forward')iz=1;
    if(demo==='turn'){camYaw+=dt*.9;}
-   if(demo==='ads'||demo==='revads')wantAds=true;
+   if(demo==='ads'||demo==='revads'||demo==='runads'||demo==='revrunads')wantAds=true;
+   if(demo==='runads'||demo==='revrunads'){iz=1;run=true;}
    if(demo==='revfire'){wantAds=true;effFire=true;}
    if(demo==='fire'){wantAds=demoT%4>2;}
    if(demo==='crouch'){wantCrouch=true;iz=demoT%4>2?.7:0;}
@@ -726,8 +760,11 @@ function animate(ts){
    if(demo==='shootout'){wantAds=true;effFire=true;iz=.55;}
  }
  const moving=Math.hypot(ix,iz)>.05;
- const targetSpeed=moving?(wantCrouch?1.15:(run?4.6:2.0))*Math.min(1,Math.hypot(ix,iz)):0;
- speedSm+=(targetSpeed-speedSm)*Math.min(1,dt*(targetSpeed>speedSm?3.4:5.2)); // smooth accel/decel, no snap to sprint
+ // ADS while running: shouldering the weapon caps pace at a jog —
+ // sprint torso swing was throwing the sight/grip around. Lower body
+ // keeps jogging, torso stabilizes below, speed eases down smoothly.
+ const targetSpeed=moving?(wantCrouch?1.15:(wantAds?2.7:(run?4.6:2.0)))*Math.min(1,Math.hypot(ix,iz)):0;
+ speedSm+=(targetSpeed-speedSm)*Math.min(1,dt*(targetSpeed>speedSm?3.4:(wantAds?7.5:5.2))); // ADS brakes sprint to jog promptly // smooth accel/decel, no snap to sprint
  strafeSm+=((moving?ix:0)-strafeSm)*Math.min(1,dt*7);
  // facing follows camera aim (OTS shooter), turn smoothed; strafe keeps facing aim
  const desiredYaw=camYaw+Math.PI+(STILL?parseFloat(params.get('plateYaw')||0):0); // plateYaw: audit side views
@@ -787,7 +824,10 @@ function animate(ts){
    lowerYawTarget=THREE.MathUtils.clamp(THREE.MathUtils.radToDeg(Math.atan2(ix,Math.max(iz,0))),-68,68);
  lowerYawSm+=(lowerYawTarget-lowerYawSm)*Math.min(1,dt*7+ (STILL?1:0));
  const crouchMove=clamp01(spd/1.0);
- for(const k in loco){const w=loco[k]*(1-crouch);if(L['L_'+k])L['L_'+k].target+=w;if(L['T_'+k])L['T_'+k].target+=w;}
+ for(const k in loco){const w=loco[k]*(1-crouch);if(L['L_'+k])L['L_'+k].target+=w;
+   // ADS: torso loco swing damped toward the approved aim pose (base),
+   // legs keep their gait — sight picture stays usable while moving.
+   if(L['T_'+k])L['T_'+k].target+=w*(1-ads*.72);}
  if(L.L_crouchIdle)L.L_crouchIdle.target+=crouch*(1-crouchMove);
  if(L.L_crouchWalk)L.L_crouchWalk.target+=crouch*crouchMove;
  if(L.T_crouchIdle)L.T_crouchIdle.target+=crouch*(1-crouchMove);
@@ -843,8 +883,8 @@ function animate(ts){
    rotWorld(bone('RightForeArm'),axisX,-1*ads);
    rotWorld(bone('Spine2'),V3(0,1,0),-3*ads);}
  rotWorld(bone('Spine2'),axisZ,hipDrop*2.5);
- rotWorld(bone('Spine1'),axisX,clamp01((spd-2)/2.6)*7*(1-crouch)); // run lean grows with speed
- rotWorld(bone('Head'),axisX,-clamp01((spd-2)/2.6)*4*(1-crouch));
+ rotWorld(bone('Spine1'),axisX,clamp01((spd-2)/2.6)*7*(1-crouch)*(1-ads*.65)); // run lean, eased under ADS
+ rotWorld(bone('Head'),axisX,-clamp01((spd-2)/2.6)*4*(1-crouch)*(1-ads*.65));
  // Melee: two-handed butt strike. Both hands stay on the rifle; torso
  // winds up then drives the buttplate forward across the front, muzzle
  // trailing back/up. Envelope: windup -.25, strike +.45, recover 1.
@@ -894,7 +934,7 @@ function animate(ts){
  // rifle-local pouch offset landed behind him — butt-scratch read).
  // Path: handguard -> mag -> front carry -> front-belt pouch -> dwell ->
  // front carry -> mag -> regrip. Never crosses behind the hips plane.
- const handguardWorld=weapon==='rev'&&revGroup?revGroup.localToWorld(V3(.065,-.125,-.065)):rifle.localToWorld(leftWristLocal.clone());
+ const handguardWorld=weapon==='rev'&&revGroup?revGroup.localToWorld(V3(parseFloat(params.get('revGx')||.055),parseFloat(params.get('revGy')||-.085),parseFloat(params.get('revGz')||-.035))):rifle.localToWorld(leftWristLocal.clone());
  const magWorld=weapon==='rev'&&revGroup?revGroup.localToWorld(V3(0,-.01,-.02)):rifle.localToWorld(magLocal.clone());
  const hipsWorld=bone('Hips').getWorldPosition(V3());
  // Johnathan: further front still — wrist well clear of the waist
@@ -922,6 +962,14 @@ function animate(ts){
  // melee keeps the left hand on the handguard (two-handed butt strike)
  const frontAmt=reloadT<0?0:THREE.MathUtils.smoothstep(reloadT,.16,.34)*(1-THREE.MathUtils.smoothstep(reloadT,.74,.88));
  solveLeftArm(targetWorld,frontAmt);
+ if(weapon==='rev'&&reloadT<0){
+   // close support fingers around the grip (base pose fingers are shaped
+   // for the rifle handguard and read splayed on the pistol)
+   const curl=parseFloat(params.get('revCurl')||38),thumb=parseFloat(params.get('revThumb')||-18);
+   for(const f of['Index','Middle','Ring','Pinky'])for(let i=1;i<=3;i++)
+     rotWorld(bone('LeftHand'+f+i),V3(0,1,0),-curl*(i===1?1:.75));
+   for(let i=1;i<=3;i++)rotWorld(bone('LeftHandThumb'+i),fwd,thumb);
+   root.updateMatrixWorld(true);}
  // camera OTS: behind right shoulder, ADS pulls in
  const camDist=THREE.MathUtils.lerp(3.4,1.55,ads),shoulder=THREE.MathUtils.lerp(.62,.34,ads);
  const camTarget=root.position.clone().add(V3(0,1.42-crouch*.3,0)).add(right.clone().multiplyScalar(shoulder*.35));
@@ -935,7 +983,7 @@ function animate(ts){
  const crossEl=document.getElementById('cross');
  if(crossEl)crossEl.style.transform=`translate(-50%,-50%) scale(${(1.25-ads*.45+recoil*.5+(spd>.4?.18:0)).toFixed(2)})`;
  const st=deadT>=0?'down':meleeT>=0?(weapon==='rev'?'melee — pistol whip':'melee — butt stroke'):reloadT>=0?'reload':effFire?(crouch>.5?(ads>.5?'crouch ADS fire':'crouch hip fire'):(ads>.5?'ADS fire':'hip fire')):
-   ads>.5?'ADS':crouch>.5?(spd>.3?'crouch walk':'crouch'):
+   ads>.5?(spd>2.2?'run ADS':spd>.3?'walk ADS':'ADS'):crouch>.5?(spd>.3?'crouch walk':'crouch'):
    spd>3?'run':spd>.3?(Math.abs(strafeSm)>.6&&Math.abs(iz)<.2?'strafe':'walk'):
    Math.abs(turnSm)>.4?'turn':'idle — Director breathing';
  updateHUD(st,spd);
@@ -944,7 +992,7 @@ function animate(ts){
    return Math.round(THREE.MathUtils.radToDeg(a.angleTo(b)));};
  window.__audit={state:st,speed:spd,ads,crouch,shots,yaw,weapon,revReady:!!window.__revReady,strideLen:+strideLen.toFixed(2),cadence:+(spd>0.05?spd/strideLen:0).toFixed(2),revMuzzleY:revMuzzle?+revMuzzle.getWorldPosition(V3()).y.toFixed(2):null,camYaw:+camYaw.toFixed(3),
    camPitch:+camPitch.toFixed(3),aimMode,mouseLocked,lockFailed,fireHeld,adsHeld,aimEvents:window.__aimEvents||0,ready,hp,mag,reserve,kills,wave,
-   enemiesAlive:enemies.filter(e=>e.hp>0).length,enemiesTotal:enemies.length,
+   enemiesAlive:enemies.filter(e=>e.hp>0).length,demons:enemies.filter(e=>e.demon&&e.hp>0).length,coreHits,demonReady:!!window.__demonReady,enemiesTotal:enemies.length,
    enemyHp:enemies.map(e=>Math.round(e.hp)),touch:document.body.classList.contains('touch'),pad:padName,
    pos:root.position.toArray(),camPos:camera.position.toArray().map(v=>+v.toFixed(2)),
    hipsNDC:(()=>{const v=bone('Hips').getWorldPosition(V3()).project(camera);
@@ -974,6 +1022,9 @@ function animate(ts){
    pouchRel:(()=>{const d=pouchWorld.clone().sub(hipsWorld);
      return {fwd:+d.dot(fwd).toFixed(2),right:+d.dot(right).toFixed(2),y:+d.y.toFixed(2)}})(),
    leftTargetErr:+bone('LeftHand').getWorldPosition(V3()).distanceTo(targetWorld).toFixed(3),
+   revGripErr:(weapon==='rev'&&revGroup)?+bone('LeftHand').getWorldPosition(V3()).distanceTo(revGroup.localToWorld(V3(0,-.063,-.038))).toFixed(3):null,
+   leftFingerTips:Object.fromEntries(['Index','Middle','Ring','Pinky','Thumb'].map(f=>{const b=bone('LeftHand'+f+'3')||bone('LeftHand'+f+'2');
+     if(!b)return[f,null];const d=b.getWorldPosition(V3()).sub(bone('LeftHand').getWorldPosition(V3()));return[f,{right:+d.dot(right).toFixed(2),fwd:+d.dot(fwd).toFixed(2),y:+d.y.toFixed(2)}]})),
    muzzle:muzzle.getWorldPosition(V3()).toArray(),
    dbg:Object.fromEntries(Object.entries(window.__layers).filter(([k,v])=>v.w>0.03).map(([k,v])=>[k,{t:+v.action.time.toFixed(2),w:v.action.weight,ew:v.action.getEffectiveWeight(),tracks:v.clip.tracks.length}])),
    legQ:bone('LeftLeg').quaternion.toArray().map(v=>+v.toFixed(3))};
