@@ -17,13 +17,20 @@
 (function(){
   // Chunk manifest — sizes asserted against actual bytes before assembly.
   var PARTS = [
-    ["dist/index.html.part01",600000],["dist/index.html.part02",600000],
-    ["dist/index.html.part03",600000],["dist/index.html.part04",600000],
-    ["dist/index.html.part05",600000],["dist/index.html.part06",600000],
-    ["dist/index.html.part07",600000],["dist/index.html.part08",600000],
-    ["dist/index.html.part09",600000],["dist/index.html.part10",113554]
+    ["dist/index.html.part01",600000],
+    ["dist/index.html.part02",600000],
+    ["dist/index.html.part03",600000],
+    ["dist/index.html.part04",600000],
+    ["dist/index.html.part05",600000],
+    ["dist/index.html.part06",600000],
+    ["dist/index.html.part07",600000],
+    ["dist/index.html.part08",600000],
+    ["dist/index.html.part09",600000],
+    ["dist/index.html.part10",600000],
+    ["dist/index.html.part11",600000],
+    ["dist/index.html.part12",1662]
   ];
-  var TOTAL = 5513554;
+  var TOTAL = 6601662;
   var msg = document.getElementById('msg');
   function fail(t){ msg.innerHTML = "FALLEN TOWN<br>" + t + "<br><br>Reload to try again."; }
   async function fetchPart(path, size){
